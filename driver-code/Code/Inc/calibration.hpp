@@ -95,6 +95,7 @@ static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout
   // }
 
   const float drive_voltage_square = square(readout.x_drive_voltage) + square(readout.y_drive_voltage);
+
   const float square_voltage_error = square(readout.x_voltage_error) + square(readout.y_voltage_error);
 
   calibration_instance.avg_square_voltage += (drive_voltage_square - calibration_instance.avg_square_voltage) * calibration_parameters.stats_ki;
@@ -107,7 +108,7 @@ static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout
   calibration_instance.resistance_excited = square_current > calibration_parameters.current_variance;
   calibration_instance.resistance_excitation_fraction += (calibration_instance.resistance_excited - calibration_instance.resistance_excitation_fraction) * calibration_parameters.stats_ki;
 
-  const float square_inductance = (square(readout.x_current_diff) + square(readout.y_current_diff)) * square(current_diff_to_voltage_units);
+  const float square_inductance = (square(readout.x_current_diff) + square(readout.y_current_diff)) * current_diff_to_voltage_units_square;
 
   // Also track inductance excitation.
   calibration_instance.inductance_excited = square_inductance > calibration_parameters.inductance_variance;

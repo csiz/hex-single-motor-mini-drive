@@ -22,13 +22,19 @@
 // 
 // For our sanity we also want to keep the loop state condensed into as few variables as possible.
 
-// Electrical and position state
-hex_mini_drive::Readout readout = {
+static hex_mini_drive::Readout init_readout(
+  hex_mini_drive::Calibration const& calibration
+) {
+  return hex_mini_drive::Readout {
     .resistance = calibration.resistance,
     .inductance = calibration.inductance,
     .inductance_saliency = calibration.inductance_saliency,
     .hysteresis_loss = calibration.hysteresis_loss,
-};
+  };
+}
+
+// Electrical and position state
+hex_mini_drive::Readout readout = init_readout(get_calibration());
 
 
 // Additional state

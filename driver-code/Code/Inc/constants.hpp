@@ -334,6 +334,8 @@ constexpr float radians_per_second_to_speed_units = 1.f / speed_units_to_radians
 constexpr float current_diff_to_voltage_units = pwm_cycles_per_second *
     hex_mini_drive::VOLTAGE_UNITS_PER_VOLT / hex_mini_drive::CURRENT_UNITS_PER_AMP;
 
+constexpr float current_diff_to_voltage_units_square = square(current_diff_to_voltage_units);
+
 // Conversion factor to hysteresis effect; hysteresis is Ohm*Henri and we multiply with current and current_diff units and want voltage.
 constexpr float hysteresis_conversion = voltage_mul_current_to_power * hex_mini_drive::VOLTAGE_UNITS_PER_VOLT;
 
