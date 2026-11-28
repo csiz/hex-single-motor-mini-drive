@@ -536,21 +536,43 @@ definitions:
         type: float32
         doc: Fraction of data points where hysteresis was excited.
 
+      resistance_scaling:
+        type: float32
+        doc: Scaling factor for resistance gradients.
+      inductance_scaling:
+        type: float32
+        doc: Scaling factor for inductance gradients.
+      hysteresis_scaling:
+        type: float32
+        doc: Scaling factor for hysteresis gradients.
+
       resistance:
         type: float32
         doc: Measured phase resistance.
+      active_resistance_ki:
+        type: float32
+        doc: Learning rate for resistance.
       inductance:
         type: float32
         doc: Measured inductance value for each phase.
+      active_inductance_ki:
+        type: float32
+        doc: Learning rate for inductance.
       inductance_saliency:
         type: float32
         doc: Measured inductance saliency bias.
+      active_saliency_ki:
+        type: float32
+        doc: Learning rate for inductance saliency.
       saliency_angle:
         type: int32
         doc: Saliency angle for the inductance saliency effect.
       hysteresis_loss:
         type: float32
         doc: Iron loss coefficient.
+      active_hysteresis_ki:
+        type: float32
+        doc: Learning rate for hysteresis.
       hysteresis_angle:
         type: int32
         doc: Angle for the iron loss effect.

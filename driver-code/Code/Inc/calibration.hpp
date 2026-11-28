@@ -12,8 +12,6 @@ constexpr uint32_t calibration_stability_check_period = 64;
 constexpr float multiplier_minimum = 0.000'1f;
 constexpr float multiplier_maximum = 10.f;
 
-// Current calibration result.
-extern hex_mini_drive::CalibrationInstance calibration_instance;
 
 static inline hex_mini_drive::CalibrationInstance init_calibration_instance(
   float target_pwm,
@@ -36,6 +34,13 @@ static inline hex_mini_drive::CalibrationInstance init_calibration_instance(
     .resistance_excitation_fraction = 0.f,
     .inductance_excitation_fraction = 0.f,
     .hysteresis_excitation_fraction = 0.f,
+    .resistance_scaling = 0.0f,
+    .inductance_scaling = 0.0f,
+    .hysteresis_scaling = 0.0f,
+    .active_resistance_ki = 0.f,
+    .active_inductance_ki = 0.f,
+    .active_saliency_ki = 0.f,
+    .active_hysteresis_ki = 0.f,
   };
 }
 
@@ -75,10 +80,6 @@ static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout
   // From now on we are definitely calibrating.
   calibration_instance.count += 1;
 
-  learning_rate_multiplier = (
-    calibration_instance.learning_rate_multiplier * 
-    (zero_speed ? 1.0f : (faster_abs(calibration_instance.target_speed) * calibration_parameters.nominal_speed_inverse))
-  );
 
   // TODO: what to do about the checks, we can't edit the interrupt readout.
   // if(not std::isfinite(calibration_instance.resistance) or calibration_instance.resistance < minimum_resistance) {
@@ -119,6 +120,27 @@ static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout
   calibration_instance.hysteresis_excited = square_hysteresis > calibration_parameters.hysteresis_variance;
   calibration_instance.hysteresis_excitation_fraction += (calibration_instance.hysteresis_excited - calibration_instance.hysteresis_excitation_fraction) * calibration_parameters.stats_ki;
 
+
+  // Because our best source of voltage information is the drive_voltage we also need to make sure
+  // we are driving with enough power to get any information.
+
+  // The rest of the calibration can only be done if we're actively driving the motor phases as that
+  // is our only source of reference scale for the phase voltages.
+  const bool actively_driving = drive_voltage_square >= calibration_parameters.voltage_variance;
+
+  const float resistance_sensitivity = square_current + calibration_parameters.current_variance;
+  const float resistance_scaling = 1.0f / resistance_sensitivity;
+
+  const float inductance_sensitivity = square_inductance + calibration_parameters.inductance_variance;
+  const float inductance_scaling = 1.0f / inductance_sensitivity;
+
+  const float hysteresis_sensitivity = square_hysteresis + calibration_parameters.hysteresis_variance;
+  const float hysteresis_scaling = 1.0f / hysteresis_sensitivity;
+
+  calibration_instance.resistance_scaling = actively_driving * ewma(calibration_instance.resistance_scaling, resistance_scaling, calibration_parameters.stats_ki);
+  calibration_instance.inductance_scaling = actively_driving * ewma(calibration_instance.inductance_scaling, inductance_scaling, calibration_parameters.stats_ki);
+  calibration_instance.hysteresis_scaling = actively_driving * ewma(calibration_instance.hysteresis_scaling, hysteresis_scaling, calibration_parameters.stats_ki);
+
   // Keep track of total unexplained variance.
   const float gradients_dot = (
     square_current * square(readout.resistance_gradient) +
@@ -139,6 +161,15 @@ static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout
   calibration_instance.hysteresis_angle = readout.hysteresis_angle;
   
 
+  const float learning_rate_multiplier = actively_driving * (
+    calibration_instance.learning_rate_multiplier * 
+    (zero_speed ? 1.0f : (faster_abs(calibration_instance.target_speed) * calibration_parameters.nominal_speed_inverse))
+  );
+
+  calibration_instance.active_resistance_ki = learning_rate_multiplier * calibration_parameters.resistance_ki;
+  calibration_instance.active_inductance_ki = learning_rate_multiplier * calibration_parameters.inductance_ki;
+  calibration_instance.active_saliency_ki = learning_rate_multiplier * calibration_parameters.inductance_saliency_ki;
+  calibration_instance.active_hysteresis_ki = learning_rate_multiplier * calibration_parameters.hysteresis_loss_ki;
 
   // Check for stability
   // -------------------

@@ -3,6 +3,7 @@
 #include "hex_mini_drive_interface.hpp"
 
 #include "shared_data.hpp"
+#include "parameters_store.hpp"
 #include "math_utils.hpp"
 #include "io.hpp"
 #include "constants.hpp"
@@ -203,6 +204,9 @@ void ADC1_2_IRQHandler(void){
 
     const auto [drive_voltage_angle, drive_voltage_magnitude] = get_cordic();
 
+    // TODO: compute drive voltage speed maybe? maybe we don't actually need this angle
+    (void)drive_voltage_angle; (void)drive_voltage_magnitude;
+
     // Current angle calculation
     // -------------------------
     // 
@@ -344,6 +348,7 @@ void ADC1_2_IRQHandler(void){
     // Get the angle measured from EMF relative to the predicted rotor angle.
     const auto [emf_voltage_angle, emf_voltage_magnitude] = get_cordic();
 
+
     // Distance travelled by the emf axis on this timestep, directly converted to angular speed given our unit timestep convention.
     const float emf_speed_error = (emf_voltage_angle - readout.emf_voltage_angle) - readout.emf_voltage_angular_speed;
     
@@ -355,12 +360,6 @@ void ADC1_2_IRQHandler(void){
     // respect to each of the parameters we're tracking. We only care about the sign so we should be careful to skip updates when 
     // there isn't enough energy in the error to warrant an update.
     // const float square_voltage_error = square(x_voltage_error) + square(y_voltage_error);
-
-    const float square_current = square(current_magnitude);
-
-    const float square_inductance = square(inductance_magnitude);
-
-    const float square_hysteresis = square(hysteresis_scaling);
 
     const float instant_emf_variance = square(x_emf_voltage_error) + square(y_emf_voltage_error);
 
@@ -646,32 +645,19 @@ void ADC1_2_IRQHandler(void){
     // Because our best source of voltage information is the drive_voltage we also need to make sure
     // we are driving with enough power to get any information.
 
-    const float drive_voltage_square = square(drive_voltage_magnitude);
 
-    // The rest of the calibration can only be done if we're actively driving the motor phases as that
-    // is our only source of reference scale for the phase voltages.
-    const bool actively_driving = drive_voltage_square >= calibration_parameters.voltage_variance;
-
-    const float base_scaling = static_cast<float>(actively_driving);
-
-    const float resistance_sensitivity = square_current + calibration_parameters.current_variance;
-    const float resistance_scaling = base_scaling / resistance_sensitivity;
-    
     const float resistance_gradient = ewma(
     readout.resistance_gradient,
-    resistance_scaling * (
+    calibration_instance.resistance_scaling * (
         x_voltage_error * readout.x_current +
         y_voltage_error * readout.y_current
     ),
     calibration_parameters.stats_ki
     );
 
-    const float inductance_sensitivity = square_inductance + calibration_parameters.inductance_variance;
-    const float inductance_scaling = base_scaling / inductance_sensitivity;
-    
     const float inductance_gradient = ewma(
         readout.inductance_gradient,
-        inductance_scaling * (
+        calibration_instance.inductance_scaling * (
             x_voltage_error * x_inductance +
             y_voltage_error * y_inductance
         ),
@@ -680,7 +666,7 @@ void ADC1_2_IRQHandler(void){
 
     const float inductance_saliency_gradient = ewma(
         readout.inductance_saliency_gradient,
-        inductance_scaling * (
+        calibration_instance.inductance_scaling * (
             x_voltage_error * x_inductance_saliency +
             y_voltage_error * y_inductance_saliency
         ),
@@ -697,14 +683,10 @@ void ADC1_2_IRQHandler(void){
     // This usually happens when the motor is being super noisy and has to be held down, so it's clearly an error from emf,
     // but I do not know how to combine the calibration terms to extract a meaningful value from them in that case.
 
-
-    const float hysteresis_loss_sensitivity = square_hysteresis + calibration_parameters.hysteresis_variance;
-    const float hysteresis_loss_scaling = base_scaling / hysteresis_loss_sensitivity;
-
     // And gradients for micro rotor vibrations.
     const float hysteresis_loss_gradient = ewma(
         readout.hysteresis_loss_gradient,
-        hysteresis_loss_scaling * (
+        calibration_instance.hysteresis_scaling * (
             x_voltage_error * x_hysteresis_loss + 
             y_voltage_error * y_hysteresis_loss
         ),
@@ -724,10 +706,11 @@ void ADC1_2_IRQHandler(void){
     readout.hysteresis_loss_gradient = hysteresis_loss_gradient;
     
     // Update calibration parameters.
-    readout.resistance -= resistance_gradient * calibration_parameters.resistance_ki * learning_rate_multiplier;
-    readout.inductance -= inductance_gradient * calibration_parameters.inductance_ki * learning_rate_multiplier;
-    readout.inductance_saliency -= inductance_saliency_gradient * calibration_parameters.inductance_saliency_ki * learning_rate_multiplier;
-    readout.hysteresis_loss -= hysteresis_loss_gradient * calibration_parameters.hysteresis_loss_ki * learning_rate_multiplier;
+    readout.resistance -= resistance_gradient * calibration_instance.active_resistance_ki;
+    readout.inductance -= inductance_gradient * calibration_instance.active_inductance_ki;
+    readout.inductance_saliency -= inductance_saliency_gradient * calibration_instance.active_saliency_ki;
+    readout.hysteresis_loss -= hysteresis_loss_gradient * calibration_instance.active_hysteresis_ki;
+
     // Note we don't scale the angle updates by the variable learning_rate_multiplier.
     readout.saliency_angle -= static_cast<int32_t>(saliency_angle_gradient * calibration_parameters.saliency_angle_ki);
     readout.hysteresis_angle -= static_cast<int32_t>(hysteresis_angle_gradient * calibration_parameters.hysteresis_angle_ki);

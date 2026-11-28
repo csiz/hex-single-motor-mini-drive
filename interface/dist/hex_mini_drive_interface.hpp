@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.213.0";
+constexpr char const* VERSION_STRING = "0.215.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -648,16 +648,30 @@ struct CalibrationInstance {
   float inductance_excitation_fraction;
   // Fraction of data points where hysteresis was excited.
   float hysteresis_excitation_fraction;
+  // Scaling factor for resistance gradients.
+  float resistance_scaling;
+  // Scaling factor for inductance gradients.
+  float inductance_scaling;
+  // Scaling factor for hysteresis gradients.
+  float hysteresis_scaling;
   // Measured phase resistance.
   float resistance;
+  // Learning rate for resistance.
+  float active_resistance_ki;
   // Measured inductance value for each phase.
   float inductance;
+  // Learning rate for inductance.
+  float active_inductance_ki;
   // Measured inductance saliency bias.
   float inductance_saliency;
+  // Learning rate for inductance saliency.
+  float active_saliency_ki;
   // Saliency angle for the inductance saliency effect.
   int32_t saliency_angle;
   // Iron loss coefficient.
   float hysteresis_loss;
+  // Learning rate for hysteresis.
+  float active_hysteresis_ki;
   // Angle for the iron loss effect.
   int32_t hysteresis_angle;
 };
@@ -696,15 +710,29 @@ static inline void write_CalibrationInstance(uint8_t * buffer, CalibrationInstan
   offset += 4;
   write_float32(buffer + offset, value.hysteresis_excitation_fraction);;
   offset += 4;
+  write_float32(buffer + offset, value.resistance_scaling);;
+  offset += 4;
+  write_float32(buffer + offset, value.inductance_scaling);;
+  offset += 4;
+  write_float32(buffer + offset, value.hysteresis_scaling);;
+  offset += 4;
   write_float32(buffer + offset, value.resistance);;
+  offset += 4;
+  write_float32(buffer + offset, value.active_resistance_ki);;
   offset += 4;
   write_float32(buffer + offset, value.inductance);;
   offset += 4;
+  write_float32(buffer + offset, value.active_inductance_ki);;
+  offset += 4;
   write_float32(buffer + offset, value.inductance_saliency);;
+  offset += 4;
+  write_float32(buffer + offset, value.active_saliency_ki);;
   offset += 4;
   write_int32(buffer + offset, value.saliency_angle);;
   offset += 4;
   write_float32(buffer + offset, value.hysteresis_loss);;
+  offset += 4;
+  write_float32(buffer + offset, value.active_hysteresis_ki);;
   offset += 4;
   write_int32(buffer + offset, value.hysteresis_angle);;
   offset += 4;
@@ -746,15 +774,29 @@ static inline CalibrationInstance read_CalibrationInstance(uint8_t const* buffer
   offset += 4;
   result.hysteresis_excitation_fraction = read_float32(buffer + offset);
   offset += 4;
+  result.resistance_scaling = read_float32(buffer + offset);
+  offset += 4;
+  result.inductance_scaling = read_float32(buffer + offset);
+  offset += 4;
+  result.hysteresis_scaling = read_float32(buffer + offset);
+  offset += 4;
   result.resistance = read_float32(buffer + offset);
+  offset += 4;
+  result.active_resistance_ki = read_float32(buffer + offset);
   offset += 4;
   result.inductance = read_float32(buffer + offset);
   offset += 4;
+  result.active_inductance_ki = read_float32(buffer + offset);
+  offset += 4;
   result.inductance_saliency = read_float32(buffer + offset);
+  offset += 4;
+  result.active_saliency_ki = read_float32(buffer + offset);
   offset += 4;
   result.saliency_angle = read_int32(buffer + offset);
   offset += 4;
   result.hysteresis_loss = read_float32(buffer + offset);
+  offset += 4;
+  result.active_hysteresis_ki = read_float32(buffer + offset);
   offset += 4;
   result.hysteresis_angle = read_int32(buffer + offset);
   offset += 4;
@@ -1480,7 +1522,7 @@ constexpr size_t message_size(MessageCode code) {
     case MessageCode::GET_CALIBRATION: return 2;
     case MessageCode::SET_CALIBRATION: return 58;
     case MessageCode::RESET_CALIBRATION: return 2;
-    case MessageCode::CALIBRATION_INSTANCE: return 78;
+    case MessageCode::CALIBRATION_INSTANCE: return 106;
     case MessageCode::CALIBRATION_PARAMETERS: return 110;
     case MessageCode::SET_CALIBRATION_PARAMETERS: return 110;
     case MessageCode::GET_CALIBRATION_PARAMETERS: return 2;
@@ -1598,9 +1640,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::CALIBRATION_INSTANCE: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::CALIBRATION_INSTANCE));
-      if (max_size < 2 + 76) return 0;
+      if (max_size < 2 + 104) return 0;
       write_CalibrationInstance(buffer + 2, std::get<CalibrationInstance>(message.message_data));
-      return 78;
+      return 106;
     }
     case MessageCode::CALIBRATION_PARAMETERS: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::CALIBRATION_PARAMETERS));
@@ -1767,7 +1809,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::CALIBRATION_INSTANCE: {
-      if (size != 2 + 76) return false;
+      if (size != 2 + 104) return false;
       message.message_data = read_CalibrationInstance(buffer + 2);
       return true;
     }

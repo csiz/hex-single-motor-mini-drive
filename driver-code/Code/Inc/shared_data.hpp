@@ -14,13 +14,14 @@ extern float temperature_reading;
 // Angle adjustment from the main loop.
 extern int32_t external_angle_adjustment;
 
-extern float learning_rate_multiplier;
-
 // Runtime information.
 extern hex_mini_drive::Info info;
 
 // Calibration factors.
 extern hex_mini_drive::Calibration calibration;
+
+// Current calibration result/settings.
+extern hex_mini_drive::CalibrationInstance calibration_instance;
 
 // Calibration parameters in use.
 extern hex_mini_drive::CalibrationParameters calibration_parameters;

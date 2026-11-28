@@ -1,6 +1,7 @@
 #include "shared_data.hpp"
 
 #include "constants.hpp"
+#include "calibration.hpp"
 
 // Interrupt Data Interface
 // ------------------------
@@ -14,11 +15,11 @@ int32_t external_angle_adjustment = 0;
 // Average out temperature reading for the main loop to calculate.
 float temperature_reading = 0.f;
 
-float learning_rate_multiplier = 1.f;
-
 hex_mini_drive::Info info = {/* all default to 0 */};
 
 hex_mini_drive::Calibration calibration = get_calibration();
+
+hex_mini_drive::CalibrationInstance calibration_instance = init_calibration_instance(0.f, 0.f);
 
 hex_mini_drive::CalibrationParameters calibration_parameters = get_calibration_parameters();
 

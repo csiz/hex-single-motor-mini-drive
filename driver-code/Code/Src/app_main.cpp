@@ -472,6 +472,8 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
 
   const bool emf_detected = square(readout.emf_voltage_magnitude) > readout.emf_magnitude_variance;
 
+  const bool calibration_series_finished = calibrate_from_readout(readout);
+
   // Keep track of the control mode and send drive_state commands to the interrupt loop if required.
   switch(control_mode) {
     // Do nothing while in IDLE mode.
@@ -514,7 +516,7 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
     case ControlMode::CALIBRATE: {
       if (
         not drive_state_queue.read_available() or 
-        calibrate_from_readout(readout)
+        calibration_series_finished
       ) {
         finish_calibration_series();
       }
