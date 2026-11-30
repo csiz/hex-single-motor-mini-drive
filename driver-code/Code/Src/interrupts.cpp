@@ -192,8 +192,6 @@ void ADC1_2_IRQHandler(void){
     // And transform the drive voltages too.
     std::tie(readout.x_drive_voltage, readout.y_drive_voltage) = dq0_transform(drive_voltages);
 
-    set_cordic(readout.x_drive_voltage, readout.y_drive_voltage);
-
     // Cast the angle speed to angle units per pwm cycle.
     const int32_t angle_traversed = readout.angular_speed;
 
@@ -201,11 +199,6 @@ void ADC1_2_IRQHandler(void){
     // the speed. By our definition the time unit is 1 per cycle; so the angle spanned by 
     // the rotor is exactly the angular speed.
     readout.predicted_angle = readout.angle + angle_traversed;
-
-    const auto [drive_voltage_angle, drive_voltage_magnitude] = get_cordic();
-
-    // TODO: compute drive voltage speed maybe? maybe we don't actually need this angle
-    (void)drive_voltage_angle; (void)drive_voltage_magnitude;
 
     // Current angle calculation
     // -------------------------
@@ -277,9 +270,8 @@ void ADC1_2_IRQHandler(void){
 
     const auto [current_diff_angle, current_diff_magnitude] = get_cordic();
 
-    // Ignore the saliency_angle_offset in the tight loop and assume it is 0. The saliency
-    // effect depends on the rotor position!
-    const int32_t saliency_angle_thing = readout.saliency_angle - current_diff_angle;
+    const int32_t predicted_saliency_angle = readout.saliency_angle + 2 * angle_traversed;
+    const int32_t saliency_angle_thing = predicted_saliency_angle - current_diff_angle;
     const float sin_saliency = get_sin(saliency_angle_thing);
     const float cos_saliency = get_cos(saliency_angle_thing);
 
@@ -297,7 +289,8 @@ void ADC1_2_IRQHandler(void){
     const float y_inductance_voltage = y_inductance * readout.inductance;
 
     // Hysteresis is the cross product between current and inductance vectors, which simplifies to the sum of angles.
-    const int32_t hysteresis_angle_thing = -readout.hysteresis_angle + current_angle + current_diff_angle;
+    const int32_t predicted_hysteresis_angle = readout.hysteresis_angle + angle_traversed;
+    const int32_t hysteresis_angle_thing = -predicted_hysteresis_angle + current_angle + current_diff_angle;
     const float sin_hysteresis_loss = get_sin(hysteresis_angle_thing);
     const float cos_hysteresis_loss = get_cos(hysteresis_angle_thing);
 
@@ -443,16 +436,110 @@ void ADC1_2_IRQHandler(void){
     const bool emf_fix = emf_speed_constant_sq > readout.emf_speed_constant_variance * control_parameters.emf_speed_constant_confirmed_threshold;
 
 
+    // Update calibration parameters
+    // -----------------------------
+    // 
+    // Yes, we do it in the tight loop so we don't have to recalulate in the main loop later.
+
+    const float square_drive_voltage = square(readout.x_drive_voltage) + square(readout.y_drive_voltage);
+    
+    // Because our best source of voltage information is the drive_voltage we also need to make sure
+    // we are driving with enough power to get any information.
+    // 
+    // Because our best source of voltage information is the drive_voltage we also need to make sure
+    // we are driving with enough power to get any information.
+    readout.drive_voltage_excited = square_drive_voltage > calibration_parameters.voltage_variance;
+    
+    const float learning_rate = readout.drive_voltage_excited * active_learning_rate;
+
+    // Note we don't scale the angle updates by the variable learning_rate_multiplier.
+    
+    readout.resistance_excited = square_current > calibration_parameters.current_variance;
+    readout.resistance_sensitivity = square_current + calibration_parameters.current_variance;
+    const float resistance_scaling = readout.resistance_excited / readout.resistance_sensitivity;
+
+    readout.resistance_gradient = ewma(
+    readout.resistance_gradient,
+    resistance_scaling * (
+        readout.x_voltage_error * readout.x_current +
+        readout.y_voltage_error * readout.y_current
+    ),
+    calibration_parameters.stats_ki
+    );
+    readout.resistance -= readout.resistance_gradient * learning_rate * calibration_parameters.resistance_ki;
+
+    readout.inductance_excited = readout.drive_voltage_excited & (square_inductance > calibration_parameters.inductance_variance);
+    readout.inductance_sensitivity = square_inductance + calibration_parameters.inductance_variance;
+    const float inductance_scaling = readout.inductance_excited / readout.inductance_sensitivity;
+
+    readout.inductance_gradient = ewma(
+        readout.inductance_gradient,
+        inductance_scaling * (
+            readout.x_voltage_error * x_inductance +
+            readout.y_voltage_error * y_inductance
+        ),
+        calibration_parameters.stats_ki
+    );
+    readout.inductance -= readout.inductance_gradient * learning_rate * calibration_parameters.inductance_ki;
+
+    readout.inductance_saliency_gradient = ewma(
+        readout.inductance_saliency_gradient,
+        inductance_scaling * (
+            readout.x_voltage_error * x_inductance_saliency +
+            readout.y_voltage_error * y_inductance_saliency
+        ),
+        calibration_parameters.stats_ki
+    );
+    readout.inductance_saliency -= readout.inductance_saliency_gradient * learning_rate * calibration_parameters.inductance_saliency_ki;
+    
+    // Saliency angle update.
+    const float saliency_angle_gradient = readout.inductance_excited * -(
+        (readout.x_voltage_error - x_inductance_saliency_voltage) * -sin_saliency +
+        (readout.y_voltage_error - y_inductance_saliency_voltage) * cos_saliency
+    ) * voltage_error_to_angle_units_scaling;
+    readout.saliency_angle = predicted_saliency_angle - static_cast<int32_t>(saliency_angle_gradient * calibration_parameters.saliency_angle_ki);
+
+    // Note that if inductance_saliency is greater than inductance, total inductance can go negative, whatever that means.
+    // This usually happens when the motor is being super noisy and has to be held down, so it's clearly an error from emf,
+    // but I do not know how to combine the calibration terms to extract a meaningful value from them in that case.
+
+    readout.hysteresis_excited = (not emf_detected) & (square_hysteresis > calibration_parameters.hysteresis_variance);
+    readout.hysteresis_sensitivity = square_hysteresis + calibration_parameters.hysteresis_variance;
+    const float hysteresis_scaling = readout.hysteresis_excited / readout.hysteresis_sensitivity;
+
+    // And gradients for micro rotor vibrations.
+    readout.hysteresis_loss_gradient = ewma(
+        readout.hysteresis_loss_gradient,
+        hysteresis_scaling * (
+            readout.x_voltage_error * x_hysteresis_loss + 
+            readout.y_voltage_error * y_hysteresis_loss
+        ),
+        calibration_parameters.stats_ki
+    );
+    readout.hysteresis_loss -= readout.hysteresis_loss_gradient * learning_rate * calibration_parameters.hysteresis_loss_ki;
+
+    // An extra negative sign because it enters our equation as a negative term.
+    const float hysteresis_angle_gradient = readout.hysteresis_excited * -(
+        (readout.x_voltage_error - x_hysteresis_loss_voltage) * -sin_hysteresis_loss + 
+        (readout.y_voltage_error - y_hysteresis_loss_voltage) * cos_hysteresis_loss
+    ) * voltage_error_to_angle_units_scaling;
+    readout.hysteresis_angle = predicted_hysteresis_angle - static_cast<int32_t>(hysteresis_angle_gradient * calibration_parameters.hysteresis_angle_ki);
+
+
     // Angle update
     // ------------
     
     // Integrate the EMF position error only if we're detecting EMF.
-    const int32_t angle_adjustment = emf_angle_fix * control_parameters.angle_from_emf_ki * (emf_fix ? 
+    const int32_t emf_angle_adjustment = emf_angle_fix * control_parameters.angle_from_emf_ki * (emf_fix ? 
         // Aim to the axis corrected angle if we have certainty in the emf speed sign.
         (readout.emf_voltage_angle + (readout.angular_speed > 0 ? quarter_circle : neg_quarter_circle) - readout.predicted_angle) :
         // Otherwise adjust only towards the axis of the emf angle observer, with an extra downscaling.
         (((readout.emf_voltage_angle - readout.predicted_angle) & most_positive_angle) - quarter_circle) * control_parameters.angle_from_emf_ki
-    ) + external_angle_adjustment + angle_traversed;
+    );
+
+    const int32_t saliency_angle_adjustment = (not emf_angle_fix) * readout.inductance_excited * (readout.saliency_angle - 2 * readout.predicted_angle) * control_parameters.angle_from_saliency_ki;
+
+    const int32_t angle_adjustment = emf_angle_adjustment + saliency_angle_adjustment + external_angle_adjustment + angle_traversed;
     
     // Clear the external angle adjustment after applying it.
     external_angle_adjustment = 0;
@@ -644,96 +731,6 @@ void ADC1_2_IRQHandler(void){
 
     // Enable phases based on the motor_flags settings.
     set_motor_status(drive_state.motor_flags);
-
-
-    // Update calibration parameters
-    // -----------------------------
-    // 
-    // Yes, we do it in the tight loop so we don't have to recalulate in the main loop later.
-
-    const float square_drive_voltage = square(readout.x_drive_voltage) + square(readout.y_drive_voltage);
-    
-    // Because our best source of voltage information is the drive_voltage we also need to make sure
-    // we are driving with enough power to get any information.
-    // 
-    // Because our best source of voltage information is the drive_voltage we also need to make sure
-    // we are driving with enough power to get any information.
-    readout.drive_voltage_excited = square_drive_voltage > calibration_parameters.voltage_variance;
-    
-    const float learning_rate = readout.drive_voltage_excited * active_learning_rate;
-
-    // Note we don't scale the angle updates by the variable learning_rate_multiplier.
-    
-    readout.resistance_excited = square_current > calibration_parameters.current_variance;
-    readout.resistance_sensitivity = square_current + calibration_parameters.current_variance;
-    const float resistance_scaling = readout.resistance_excited / readout.resistance_sensitivity;
-
-    readout.resistance_gradient = ewma(
-    readout.resistance_gradient,
-    resistance_scaling * (
-        readout.x_voltage_error * readout.x_current +
-        readout.y_voltage_error * readout.y_current
-    ),
-    calibration_parameters.stats_ki
-    );
-    readout.resistance -= readout.resistance_gradient * learning_rate * calibration_parameters.resistance_ki;
-
-    readout.inductance_excited = square_inductance > calibration_parameters.inductance_variance;
-    readout.inductance_sensitivity = square_inductance + calibration_parameters.inductance_variance;
-    const float inductance_scaling = readout.inductance_excited / readout.inductance_sensitivity;
-
-    readout.inductance_gradient = ewma(
-        readout.inductance_gradient,
-        inductance_scaling * (
-            readout.x_voltage_error * x_inductance +
-            readout.y_voltage_error * y_inductance
-        ),
-        calibration_parameters.stats_ki
-    );
-    readout.inductance -= readout.inductance_gradient * learning_rate * calibration_parameters.inductance_ki;
-
-    readout.inductance_saliency_gradient = ewma(
-        readout.inductance_saliency_gradient,
-        inductance_scaling * (
-            readout.x_voltage_error * x_inductance_saliency +
-            readout.y_voltage_error * y_inductance_saliency
-        ),
-        calibration_parameters.stats_ki
-    );
-    readout.inductance_saliency -= readout.inductance_saliency_gradient * learning_rate * calibration_parameters.inductance_saliency_ki;
-    
-    // Saliency angle update.
-    const float saliency_angle_gradient = readout.inductance_excited * -(
-        (readout.x_voltage_error - x_inductance_saliency_voltage) * -sin_saliency +
-        (readout.y_voltage_error - y_inductance_saliency_voltage) * cos_saliency
-    ) * voltage_error_to_angle_units_scaling;
-    readout.saliency_angle -= static_cast<int32_t>(saliency_angle_gradient * calibration_parameters.saliency_angle_ki);
-
-    // Note that if inductance_saliency is greater than inductance, total inductance can go negative, whatever that means.
-    // This usually happens when the motor is being super noisy and has to be held down, so it's clearly an error from emf,
-    // but I do not know how to combine the calibration terms to extract a meaningful value from them in that case.
-
-    readout.hysteresis_excited = (not emf_detected) & (square_hysteresis > calibration_parameters.hysteresis_variance);
-    readout.hysteresis_sensitivity = square_hysteresis + calibration_parameters.hysteresis_variance;
-    const float hysteresis_scaling = readout.hysteresis_excited / readout.hysteresis_sensitivity;
-
-    // And gradients for micro rotor vibrations.
-    readout.hysteresis_loss_gradient = ewma(
-        readout.hysteresis_loss_gradient,
-        hysteresis_scaling * (
-            readout.x_voltage_error * x_hysteresis_loss + 
-            readout.y_voltage_error * y_hysteresis_loss
-        ),
-        calibration_parameters.stats_ki
-    );
-    readout.hysteresis_loss -= readout.hysteresis_loss_gradient * learning_rate * calibration_parameters.hysteresis_loss_ki;
-
-    // An extra negative sign because it enters our equation as a negative term.
-    const float hysteresis_angle_gradient = readout.hysteresis_excited * -(
-        (readout.x_voltage_error - x_hysteresis_loss_voltage) * -sin_hysteresis_loss + 
-        (readout.y_voltage_error - y_hysteresis_loss_voltage) * cos_hysteresis_loss
-    ) * voltage_error_to_angle_units_scaling;
-    readout.hysteresis_angle -= static_cast<int32_t>(hysteresis_angle_gradient * calibration_parameters.hysteresis_angle_ki);
 
 
     // End of cycle
