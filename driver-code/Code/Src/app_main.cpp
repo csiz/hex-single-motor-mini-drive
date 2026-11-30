@@ -471,13 +471,14 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
   // --------------
 
   const bool emf_detected = square(readout.emf_voltage_magnitude) > readout.emf_magnitude_variance;
-
-  const bool calibration_series_finished = calibrate_from_readout(readout);
+  const bool emf_angle_fix = emf_detected and (readout.emf_angle_variance < control_parameters.emf_angle_suspected_threshold);
 
   // Keep track of the control mode and send drive_state commands to the interrupt loop if required.
   switch(control_mode) {
     // Do nothing while in IDLE mode.
     case ControlMode::IDLE: {
+      active_learning_rate = 0;
+
       // Only track the zero offset while there is no noticeable current being measured.
       if (not emf_detected) {
         const auto currents = abc_transform(
@@ -504,6 +505,8 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
     
     // Switch back to idle when the drive schedule has completed.
     case ControlMode::DRIVE_SCHEDULE: {
+      active_learning_rate = emf_angle_fix ? 0.0f : 0.1f;
+
       if (not drive_state_queue.read_available()) control_mode = ControlMode::IDLE;
       break;
     }
@@ -516,7 +519,7 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
     case ControlMode::CALIBRATE: {
       if (
         not drive_state_queue.read_available() or 
-        calibration_series_finished
+        calibrate_from_readout(readout, active_learning_rate)
       ) {
         finish_calibration_series();
       }

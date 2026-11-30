@@ -334,12 +334,33 @@ definitions:
         type: float32
         doc: Variance of the instantaneous emf speed constant; used to determine if the estimate is reliable.
 
+
+      drive_voltage_excited:
+        type: uint8
+        doc: Whether drive voltage was excited.
+      resistance_excited:
+        type: uint8
+        doc: Whether resistance was excited.
+      inductance_excited:
+        type: uint8
+        doc: Whether inductance was excited.
+      hysteresis_excited:
+        type: uint8
+        doc: Whether hysteresis was excited.
+
+      resistance_sensitivity:
+        type: float32
+        doc: Inverse scaling factor for resistance gradients.
       resistance:
         type: float32
         doc: Measured phase resistance.
       resistance_gradient:
         type: float32
         doc: Gradient of resistance.
+        
+      inductance_sensitivity:
+        type: float32
+        doc: Inverse scaling factor for inductance gradients.
       inductance:
         type: float32
         doc: Measured inductance value for each phase.
@@ -355,6 +376,10 @@ definitions:
       saliency_angle:
         type: int32
         doc: Saliency angle for the inductance saliency effect.
+
+      hysteresis_sensitivity:
+        type: float32
+        doc: Inverse scaling factor for hysteresis gradients.
       hysteresis_loss:
         type: float32
         doc: Iron loss coefficient.
@@ -387,6 +412,8 @@ definitions:
       active_angle:
         type: int32
         doc: Current angle of the driving PWM signal applied to the motor.
+
+
 
         
   StreamReadouts:
@@ -535,35 +562,15 @@ definitions:
       hysteresis_excitation_fraction:
         type: float32
         doc: Fraction of data points where hysteresis was excited.
-
-      resistance_scaling:
-        type: float32
-        doc: Scaling factor for resistance gradients.
-      inductance_scaling:
-        type: float32
-        doc: Scaling factor for inductance gradients.
-      hysteresis_scaling:
-        type: float32
-        doc: Scaling factor for hysteresis gradients.
-
       resistance:
         type: float32
         doc: Measured phase resistance.
-      active_resistance_ki:
-        type: float32
-        doc: Learning rate for resistance.
       inductance:
         type: float32
         doc: Measured inductance value for each phase.
-      active_inductance_ki:
-        type: float32
-        doc: Learning rate for inductance.
       inductance_saliency:
         type: float32
         doc: Measured inductance saliency bias.
-      active_saliency_ki:
-        type: float32
-        doc: Learning rate for inductance saliency.
       saliency_angle:
         type: int32
         doc: Saliency angle for the inductance saliency effect.

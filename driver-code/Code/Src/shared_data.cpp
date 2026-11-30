@@ -1,7 +1,6 @@
 #include "shared_data.hpp"
 
 #include "constants.hpp"
-#include "calibration.hpp"
 
 // Interrupt Data Interface
 // ------------------------
@@ -19,7 +18,7 @@ hex_mini_drive::Info info = {/* all default to 0 */};
 
 hex_mini_drive::Calibration calibration = get_calibration();
 
-hex_mini_drive::CalibrationInstance calibration_instance = init_calibration_instance(0.f, 0.f);
+float active_learning_rate = 0.f;
 
 hex_mini_drive::CalibrationParameters calibration_parameters = get_calibration_parameters();
 
