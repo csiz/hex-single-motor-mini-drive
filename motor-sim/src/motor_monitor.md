@@ -1152,8 +1152,10 @@ const plot_dq0_voltages = plot_lines({
   x_label: "Time (ms)",
   y_label: "Voltage (V)",
   channels: [
-    {y: "x_emf_voltage", label: "EMF Voltage on X", color: colors.x_current},
-    {y: "y_emf_voltage", label: "EMF Voltage on Y", color: colors.y_current},
+    {y: "x_emf_voltage", label: "EMF Voltage on X", color: colors_categories[11]},
+    {y: "y_emf_voltage", label: "EMF Voltage on Y", color: colors_categories[12]},
+    {y: "x_voltage_error", label: "X Voltage Error", color: colors_categories[8]},
+    {y: "y_voltage_error", label: "Y Voltage Error", color: colors_categories[9]},
     {y: "emf_voltage_magnitude", label: "EMF Voltage Magnitude", color: colors_categories[5]},
     {y: "emf_magnitude_stdev", label: "EMF Magnitude stdev", color: d3.color(colors_categories[9]).darker(1)},
     {y: "drive_voltage_magnitude", label: "Drive Voltage Magnitude", color: colors_categories[2]},
