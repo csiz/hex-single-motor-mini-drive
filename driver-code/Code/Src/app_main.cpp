@@ -43,7 +43,7 @@ uint32_t timing_loop_number = 0;
 uint16_t timing_readout_number = 0;
 
 // Minimum period between timing updates in milliseconds.
-const uint32_t min_timing_period_millis = 50;
+const uint32_t min_timing_period_millis = 2;
 
 // Time of the last run time stats calculation.
 uint32_t last_update_time_millis = 0;
@@ -548,12 +548,27 @@ static inline void runtime_info_update(uint32_t milliseconds_time){
     
     float seconds = duration_since_timing_update / 1000.f;
 
-    info.main_loop_rate = (main_loop_number - timing_loop_number) / seconds;
-    info.adc_update_rate = ((readout_number_base + last_readout_number - timing_readout_number) % readout_number_base) / seconds;
+    info.main_loop_rate = ewma(
+      info.main_loop_rate,
+      (main_loop_number - timing_loop_number) / seconds,
+      0.1f
+    );
+    info.adc_update_rate = ewma(
+      info.adc_update_rate,
+      ((readout_number_base + last_readout_number - timing_readout_number) % readout_number_base) / seconds,
+      0.1f
+    );
     info.temperature = get_temperature();
 
     timing_loop_number = main_loop_number;
     timing_readout_number = last_readout_number;
+
+    if (stream_state) {
+      queue_message(hex_mini_drive::Message{
+        .message_code = hex_mini_drive::MessageCode::INFO,
+        .message_data = info
+      });
+    }
   }
 }
 
@@ -625,7 +640,7 @@ void app_tick() {
 
   const size_t readouts_available = readout_history_queue.read_available();
 
-  info.average_buffer_fill_rate += (readouts_available - info.average_buffer_fill_rate) * 0.01f;
+  info.average_buffer_fill_rate += (readouts_available - info.average_buffer_fill_rate) * 0.1f;
 
   // TODO: Adjust readout?
   // --------------
@@ -663,9 +678,6 @@ void app_tick() {
       queue_message(hex_mini_drive::Message{
         .message_code = hex_mini_drive::MessageCode::READOUT,
         .message_data = readout
-      }) and queue_message(hex_mini_drive::Message{
-        .message_code = hex_mini_drive::MessageCode::INFO,
-        .message_data = info
       });
     }
 
