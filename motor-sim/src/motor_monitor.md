@@ -1058,6 +1058,7 @@ const plot_speed = plot_lines({
   y_label: "Angular Speed (rotations/ms)",
   channels: [
     {y: "angular_speed", label: "Magnet Angular Speed", color: colors.angular_speed},
+    {y: "current_angular_speed", label: "Current Angular Speed", color: colors_categories[4]},
     {y: "emf_voltage_angular_speed", label: "EMF Voltage Angular Speed", color: colors.voltage_angle},
     {y: "emf_angle_stdev", label: "EMF Angle stdev", color: colors.angle_driven},
   ],
@@ -1153,6 +1154,7 @@ const plot_dq0_currents = plot_lines({
     {y: "prev_current_magnitude", label: "Previous Current Magnitude", color: d3.color(colors_categories[2]).darker(1)},
     {y: "current_magnitude", label: "Current Magnitude", color: colors_categories[2]},
     {y: "current_diff_magnitude", label: "Current Diff Magnitude", color: colors_categories[3]},
+    {y: "quadrature_current", label: "Quadrature Current", color: colors_categories[4]},
   ],
   curve,
 });

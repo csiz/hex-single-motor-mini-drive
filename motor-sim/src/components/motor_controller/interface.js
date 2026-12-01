@@ -27,6 +27,8 @@ export function parse_readout(bare_readout, previous_readout) {
   const readout_number = bare_readout.readout_number;
   const cycle_start_tick = bare_readout.cycle_start_tick;
   const cycle_end_tick = bare_readout.cycle_end_tick;
+  const duration_remaining = bare_readout.duration_remaining;
+  const motor_flags = bare_readout.motor_flags;
   const ref_readout = bare_readout.ref_readout;
 
   // Time indexing
@@ -78,14 +80,6 @@ export function parse_readout(bare_readout, previous_readout) {
   const emf_speed_constant = bare_readout.emf_speed_constant;
   const emf_speed_constant_stdev = Math.sqrt(bare_readout.emf_speed_constant_variance);
 
-  const drive_voltage_angle = Math.atan2(y_drive_voltage, x_drive_voltage);
-  const drive_voltage_angle_offset = normalize_radians(drive_voltage_angle - predicted_angle);
-  const drive_voltage_magnitude = Math.sqrt(square(x_drive_voltage) + square(y_drive_voltage));
-  const current_angle = Math.atan2(y_current, x_current);
-  const current_angle_offset = normalize_radians(current_angle - predicted_angle);
-  const current_magnitude = Math.sqrt(square(x_current) + square(y_current));
-  const current_diff_angle = Math.atan2(y_current_diff, x_current_diff);
-  const current_diff_magnitude = Math.sqrt(square(x_current_diff) + square(y_current_diff));
 
   const live_max_pwm = bare_readout.live_max_pwm;
 
@@ -112,8 +106,20 @@ export function parse_readout(bare_readout, previous_readout) {
   const saliency_angle = angle_units_to_radians(bare_readout.saliency_angle);
   const hysteresis_angle = angle_units_to_radians(bare_readout.hysteresis_angle);
 
+  const quadrature_current = bare_readout.quadrature_current / CURRENT_UNITS_PER_AMP;
+  const current_magnitude = bare_readout.current_magnitude / CURRENT_UNITS_PER_AMP;
+  const current_angle = angle_units_to_radians(bare_readout.current_angle);
+  const current_angle_offset = normalize_radians(current_angle - predicted_angle);
+  const current_angular_speed = speed_units_to_rotations_per_millisecond(bare_readout.current_angular_speed);
+
   // Additional computations
   // -----------------------
+  
+  const drive_voltage_angle = Math.atan2(y_drive_voltage, x_drive_voltage);
+  const drive_voltage_angle_offset = normalize_radians(drive_voltage_angle - predicted_angle);
+  const drive_voltage_magnitude = Math.sqrt(square(x_drive_voltage) + square(y_drive_voltage));
+  const current_diff_angle = Math.atan2(y_current_diff, x_current_diff);
+  const current_diff_magnitude = Math.sqrt(square(x_current_diff) + square(y_current_diff));
 
   const [u_current, v_current, w_current] = abc_transform(x_current, y_current, 0);
 
@@ -242,7 +248,8 @@ export function parse_readout(bare_readout, previous_readout) {
     dt,
     cycle_start_tick,
     cycle_end_tick,
-
+    duration_remaining,
+    motor_flags,
     // Reference readout in adc units
     ref_readout,
 
@@ -278,6 +285,8 @@ export function parse_readout(bare_readout, previous_readout) {
     x_emf_voltage, y_emf_voltage,
     current_angle, current_angle_offset,
     current_magnitude,
+    quadrature_current,
+    current_angular_speed,
     current_diff_angle,
     current_diff_magnitude,
     live_max_pwm,

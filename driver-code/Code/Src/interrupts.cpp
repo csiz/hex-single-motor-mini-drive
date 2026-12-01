@@ -45,9 +45,6 @@ hex_mini_drive::Readout readout = init_readout(get_calibration());
 // Maybe there's a way around it, but the big problem is we have to average motor outputs
 // over two PWM cycles to get the actual output.
 
-// Settings for the 3 phases (on or tri-state).
-uint8_t motor_flags = 0;
-
 // Settings for the 3 phase MOSFET PWM drivers.
 MotorOutputs motor_outputs = breaking_motor_outputs;
 
@@ -56,7 +53,6 @@ MotorOutputs previous_motor_outputs = breaking_motor_outputs;
 
 size_t drive_states_queued = 0;
 
-size_t drive_duration_remaining = 0;
 
 // Critical functions!! 23KHz PWM cycle
 // ====================================
@@ -234,12 +230,15 @@ void ADC1_2_IRQHandler(void){
     // Get the common mode current. It should be 0 in theory, but of course it is not in practice...
     readout.zero_current = (std::get<0>(currents) + std::get<1>(currents) + std::get<2>(currents)) * one_third;
 
+    const int32_t old_current_angle = readout.current_angle;
+    
     // Calculate the angle at which the current is running on the motor coils, averaged the same way as we do for emf.
-    const auto [current_angle, current_magnitude] = get_cordic();
+    std::tie(readout.current_angle, readout.current_magnitude) = get_cordic();
 
-    const float square_current = square(current_magnitude);
+    const float square_current = square(readout.current_magnitude);
+    const bool current_detected = square_current > calibration_parameters.current_variance;
 
-    const int32_t current_angle_offset = current_angle - readout.predicted_angle;
+    const int32_t current_angle_offset = readout.current_angle - readout.predicted_angle;
 
 
     // We can't calibrate this one because we have to do it for steady state while also changing the frequency.
@@ -273,6 +272,19 @@ void ADC1_2_IRQHandler(void){
     // We need the inductance as an angle for saliency calculations.
     set_cordic(readout.x_current_diff, readout.y_current_diff);
 
+    const float sin_current_angle_offset = get_sin(current_angle_offset);
+    readout.quadrature_current = ewma(
+        readout.quadrature_current,
+        readout.current_magnitude * sin_current_angle_offset,
+        control_parameters.loop_fast_ki
+    );
+
+    readout.current_angular_speed = ewma(
+        readout.current_angular_speed,
+        readout.resistance_excited * (readout.current_angle - old_current_angle),
+        control_parameters.loop_fast_ki
+    );
+
     const float x_inductance = readout.x_current_diff * current_diff_to_voltage_units;
     const float y_inductance = readout.y_current_diff * current_diff_to_voltage_units;
 
@@ -298,12 +310,12 @@ void ADC1_2_IRQHandler(void){
 
     // Hysteresis is the cross product between current and inductance vectors, which simplifies to the sum of angles.
     const int32_t predicted_hysteresis_angle = readout.hysteresis_angle + angle_traversed;
-    const int32_t hysteresis_angle_thing = -predicted_hysteresis_angle + current_angle + current_diff_angle;
+    const int32_t hysteresis_angle_thing = -predicted_hysteresis_angle + readout.current_angle + current_diff_angle;
     const float sin_hysteresis_loss = get_sin(hysteresis_angle_thing);
     const float cos_hysteresis_loss = get_cos(hysteresis_angle_thing);
 
     const float hysteresis = (
-        current_magnitude * 
+        readout.current_magnitude * 
         inductance_magnitude * 
         hysteresis_conversion
     );
@@ -462,7 +474,7 @@ void ADC1_2_IRQHandler(void){
 
     // Note we don't scale the angle updates by the variable learning_rate_multiplier.
     
-    readout.resistance_excited = square_current > calibration_parameters.current_variance;
+    readout.resistance_excited = (not emf_angle_fix) & current_detected;
     readout.resistance_sensitivity = square_current + calibration_parameters.current_variance;
     const float resistance_scaling = readout.resistance_excited / readout.resistance_sensitivity;
 
@@ -576,8 +588,8 @@ void ADC1_2_IRQHandler(void){
     // EMF power is the power transferred into the rotor movement, driving the motor.
     const float emf_power = -(
         readout.emf_voltage_magnitude * 
-        current_magnitude * 
-        get_cos(readout.emf_voltage_angle - current_angle)
+        readout.current_magnitude * 
+        get_cos(readout.emf_voltage_angle - readout.current_angle)
     ) * dq0_voltage_mul_current_to_power;
 
     // The total power is the power used from the battery. It will be positive when driving
@@ -638,20 +650,20 @@ void ADC1_2_IRQHandler(void){
 
     const size_t drive_states_done = (
         drive_states_available > drive_states_queued ? drive_states_queued :
-        drive_states_queued and not drive_duration_remaining ? 1 : 0
+        drive_states_queued and not readout.duration_remaining ? 1 : 0
     );
     if (drive_states_done) {
         drive_state_queue.mark_read(drive_states_done);
-        drive_duration_remaining = 0;
+        readout.duration_remaining = 0;
     }
     drive_states_queued = drive_states_available - drive_states_done;
 
     auto const& drive_state = drive_states_queued ? drive_state_queue.peek() : default_drive_state;
 
-    if (drive_duration_remaining) {
-        drive_duration_remaining -= 1;
+    if (readout.duration_remaining) {
+        readout.duration_remaining -= 1;
     } else {
-        drive_duration_remaining = drive_state.duration;
+        readout.duration_remaining = drive_state.duration;
     }
 
 
@@ -676,7 +688,7 @@ void ADC1_2_IRQHandler(void){
         
     // Get the pwm adjustment to obtain the desired current magnitude.
     const float current_adjustment = (
-        (drive_state.closed_current - current_magnitude) * 
+        (drive_state.closed_current - faster_abs(readout.quadrature_current)) * 
         control_parameters.torque_control_ki
     );
 
@@ -736,11 +748,10 @@ void ADC1_2_IRQHandler(void){
     // drain extra power trying to half-switch the mosfets for a tiny amount of time.
     set_motor_outputs(motor_outputs);
 
-    // TODO: Copy the motor flags somewhere?
-    // motor_flags = drive_state.motor_flags;
+    readout.motor_flags = drive_state.motor_flags;
 
     // Enable phases based on the motor_flags settings.
-    set_motor_status(drive_state.motor_flags);
+    set_motor_status(readout.motor_flags);
 
 
     // End of cycle

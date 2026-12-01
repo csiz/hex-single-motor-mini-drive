@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.222.0";
+constexpr char const* VERSION_STRING = "0.224.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -115,7 +115,7 @@ static inline float read_float32(uint8_t const* buffer) {
 
 constexpr uint32_t VERSION_STRING_SIZE = 64;
 
-constexpr uint32_t HISTORY_SIZE = 108;
+constexpr uint32_t HISTORY_SIZE = 96;
 
 constexpr uint32_t MAX_MESSAGE_SIZE = 256;
 
@@ -186,6 +186,10 @@ static inline UnitTestOutput read_UnitTestOutput(uint8_t const* buffer) {
 struct Readout {
   // Readout number; used to identify the readout in the history.
   uint16_t readout_number;
+  // Motor status flags.
+  uint16_t motor_flags;
+  // Remaining duration of the current drive command.
+  uint16_t duration_remaining;
   // PWM counter value at the start of the control update. Should occur immediately 
   // after the halfway point.
   int16_t cycle_start_tick;
@@ -298,11 +302,23 @@ struct Readout {
   float closed_pwm;
   // Current angle of the driving PWM signal applied to the motor.
   int32_t closed_angle;
+  // Current driving the motor in closed loop control.
+  float quadrature_current;
+  // Magnitude of the current vector.
+  float current_magnitude;
+  // Instantaneous angle of the current vector.
+  int32_t current_angle;
+  // Angular speed of the current vector.
+  float current_angular_speed;
 };
 
 static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   size_t offset = 0;
   write_uint16(buffer + offset, value.readout_number);;
+  offset += 2;
+  write_uint16(buffer + offset, value.motor_flags);;
+  offset += 2;
+  write_uint16(buffer + offset, value.duration_remaining);;
   offset += 2;
   write_int16(buffer + offset, value.cycle_start_tick);;
   offset += 2;
@@ -402,6 +418,14 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 4;
   write_int32(buffer + offset, value.closed_angle);;
   offset += 4;
+  write_float32(buffer + offset, value.quadrature_current);;
+  offset += 4;
+  write_float32(buffer + offset, value.current_magnitude);;
+  offset += 4;
+  write_int32(buffer + offset, value.current_angle);;
+  offset += 4;
+  write_float32(buffer + offset, value.current_angular_speed);;
+  offset += 4;
 }
 static inline Readout read_Readout(uint8_t const* buffer) {
   size_t offset = 0;
@@ -409,6 +433,10 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   Readout result;
   
   result.readout_number = read_uint16(buffer + offset);
+  offset += 2;
+  result.motor_flags = read_uint16(buffer + offset);
+  offset += 2;
+  result.duration_remaining = read_uint16(buffer + offset);
   offset += 2;
   result.cycle_start_tick = read_int16(buffer + offset);
   offset += 2;
@@ -507,6 +535,14 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   result.closed_pwm = read_float32(buffer + offset);
   offset += 4;
   result.closed_angle = read_int32(buffer + offset);
+  offset += 4;
+  result.quadrature_current = read_float32(buffer + offset);
+  offset += 4;
+  result.current_magnitude = read_float32(buffer + offset);
+  offset += 4;
+  result.current_angle = read_int32(buffer + offset);
+  offset += 4;
+  result.current_angular_speed = read_float32(buffer + offset);
   offset += 4;
   return result;
 }
@@ -1522,7 +1558,7 @@ constexpr size_t message_size(MessageCode code) {
     case MessageCode::NULL_MESSAGE_CODE: return 2;
     case MessageCode::GET_VERSION: return 2;
     case MessageCode::VERSION: return 66;
-    case MessageCode::READOUT: return 182;
+    case MessageCode::READOUT: return 202;
     case MessageCode::INFO: return 18;
     case MessageCode::STREAM_READOUTS: return 6;
     case MessageCode::GET_READOUTS_SNAPSHOT: return 6;
@@ -1575,9 +1611,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::READOUT: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::READOUT));
-      if (max_size < 2 + 180) return 0;
+      if (max_size < 2 + 200) return 0;
       write_Readout(buffer + 2, std::get<Readout>(message.message_data));
-      return 182;
+      return 202;
     }
     case MessageCode::INFO: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::INFO));
@@ -1749,7 +1785,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::READOUT: {
-      if (size != 2 + 180) return false;
+      if (size != 2 + 200) return false;
       message.message_data = read_Readout(buffer + 2);
       return true;
     }

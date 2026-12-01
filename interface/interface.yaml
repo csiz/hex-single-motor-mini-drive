@@ -135,7 +135,7 @@ definitions:
   HISTORY_SIZE:
     doc: Number of contiguous readouts to store in the history buffer for a snapshot.
     type: uint32
-    const: 108
+    const: 96
 
   MAX_MESSAGE_SIZE:
     doc: Maximum size of a message in bytes; used to allocate buffers for the messages.
@@ -220,6 +220,14 @@ definitions:
         type: uint16
         doc: Readout number; used to identify the readout in the history.
       
+      motor_flags:
+        type: uint16
+        doc: Motor status flags.
+        
+      duration_remaining:
+        type: uint16
+        doc: Remaining duration of the current drive command.
+
       cycle_start_tick:
         type: int16
         doc: |
@@ -231,6 +239,7 @@ definitions:
         doc: |
           PWM counter value at the end of the control update. Should occur immediately 
           before the halfway point.
+
 
       ref_readout:
         type: int16
@@ -418,6 +427,23 @@ definitions:
       closed_angle:
         type: int32
         doc: Current angle of the driving PWM signal applied to the motor.
+
+      quadrature_current:
+        type: float32
+        doc: Current driving the motor in closed loop control.
+
+      current_magnitude:
+        type: float32
+        doc: Magnitude of the current vector.
+
+      current_angle:
+        type: int32
+        doc: Instantaneous angle of the current vector.
+
+      current_angular_speed:
+        type: float32
+        doc: Angular speed of the current vector.
+      
         
   StreamReadouts:
     doc: |
