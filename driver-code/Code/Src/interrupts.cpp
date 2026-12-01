@@ -255,7 +255,7 @@ void ADC1_2_IRQHandler(void){
 
     readout.current_angular_speed = ewma(
         readout.current_angular_speed,
-        readout.resistance_excited * (readout.current_angle - old_current_angle),
+        current_detected * (readout.current_angle - old_current_angle),
         control_parameters.loop_fast_ki
     );
 
