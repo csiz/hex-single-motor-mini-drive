@@ -61,3 +61,25 @@ static inline ThreePhase abc_transform(TwoPhase const& dq, float const& zero_off
         -0.5f * std::get<0>(dq) - sin_120 * std::get<1>(dq) + zero_offset
     };
 }
+
+static inline ThreePhase abc_transform(TwoPhase const& dq) {
+    return {
+        std::get<0>(dq),
+        -0.5f * std::get<0>(dq) + sin_120 * std::get<1>(dq),
+        -0.5f * std::get<0>(dq) - sin_120 * std::get<1>(dq)
+    };
+}
+
+static inline std::tuple<int32_t, int32_t, int32_t> triple_int_cast(ThreePhase && x) {
+    return {
+        static_cast<int32_t>(std::get<0>(x)),
+        static_cast<int32_t>(std::get<1>(x)),
+        static_cast<int32_t>(std::get<2>(x))
+    };
+}
+
+static inline int32_t min_i32_no_branch(int32_t a, int32_t b) {
+    int32_t diff = a - b;
+    int32_t mask = diff >> 31;
+    return b + (diff & mask);
+}

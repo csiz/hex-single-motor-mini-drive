@@ -72,32 +72,6 @@ static inline std::pair<int32_t, int32_t> get_cordic(){
     };
 }
 
-// Motor control helper
-// --------------------
-
-// Get the 3 phase motor outputs to drive a voltage vector specified by angle and pwm magnitude.
-static inline MotorOutputs compute_motor_outputs(int32_t const& angle, float const& pwm_value) {
-
-    // Get the voltage for the three phases from the waveform table.
-    const float voltage_phase_u = get_phase_pwm(angle);
-    const float voltage_phase_v = get_phase_pwm(angle - third_circle);
-    const float voltage_phase_w = get_phase_pwm(angle - neg_third_circle);
-
-    return MotorOutputs{
-        .u_duty = static_cast<uint16_t>(voltage_phase_u * pwm_value),
-        .v_duty = static_cast<uint16_t>(voltage_phase_v * pwm_value),
-        .w_duty = static_cast<uint16_t>(voltage_phase_w * pwm_value)
-    };
-}
-
-static inline MotorOutputs operator+(MotorOutputs const& a, MotorOutputs const& b){
-    return MotorOutputs{
-        .u_duty = a.u_duty + b.u_duty,
-        .v_duty = a.v_duty + b.v_duty,
-        .w_duty = a.w_duty + b.w_duty
-    };
-}
-
 // ADC readings and calculation loop
 // ---------------------------------
 
@@ -730,12 +704,23 @@ void ADC1_2_IRQHandler(void){
     // }
     // Drive in open loop control.
 
-    
+    const auto [motor_a, motor_b, motor_c] = triple_int_cast(abc_transform({
+        readout.open_pwm * get_cos(readout.open_angle) + readout.closed_pwm * get_cos(readout.closed_angle),
+        readout.open_pwm * get_sin(readout.open_angle) + readout.closed_pwm * get_sin(readout.closed_angle)
+    }));
+
+    const int32_t motor_min = min_i32_no_branch(
+        min_i32_no_branch(
+            motor_a, 
+            motor_b), 
+            motor_c);
+
     // Calculate and store desired motor pwm;
-    motor_outputs = (
-        compute_motor_outputs(readout.open_angle, readout.open_pwm) +
-        compute_motor_outputs(readout.closed_angle, readout.closed_pwm)
-    );
+    motor_outputs = MotorOutputs{
+        motor_a - motor_min,
+        motor_b - motor_min,
+        motor_c - motor_min
+    };
 
     // Send the command to the timer compare registers. Set the registers close to when cycle_end_tick 
     // is set so we can properly track the value for the next cycle. There's a half cycle delay if
