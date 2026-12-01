@@ -135,7 +135,7 @@ definitions:
   HISTORY_SIZE:
     doc: Number of contiguous readouts to store in the history buffer for a snapshot.
     type: uint32
-    const: 120
+    const: 108
 
   MAX_MESSAGE_SIZE:
     doc: Maximum size of a message in bytes; used to allocate buffers for the messages.
@@ -406,15 +406,18 @@ definitions:
         type: float32
         doc: A slower varying estimate of the EMF voltage magnitude.
 
-      active_pwm:
+      open_pwm:
+        type: int32
+        doc: PWM for open loop driving.
+      open_angle:
+        type: int32
+        doc: Angle of open loop driving.
+      closed_pwm:
         type: float32
         doc: Current active PWM value applied to the motor.
-      active_angle:
+      closed_angle:
         type: int32
         doc: Current angle of the driving PWM signal applied to the motor.
-
-
-
         
   StreamReadouts:
     doc: |
@@ -591,28 +594,22 @@ definitions:
 
     struct:
       motor_flags:
-        type: uint8
+        type: uint16
         doc: Flags controlling the behavior of the motor drive.
-      closed_loop:
-        type: uint8
-        doc: |
-          Enable closed loop control, targetting a current, speed and drive offset 
-          angle, which is usually +- 90 degrees relative to the rotor angle.
       duration:
         type: uint16
         doc: Time in pwm periods to drive the motor before stopping.
-      target_value:
+      open_pwm:
         type: float32
         doc: PWM or current value to use for driving the motor.
-      angle_value:
-        type: int32
-        doc: |
-          Initial angle for the the open loop drive, or drive offset relative
-          to the rotor angle for closed loop control, usually +- 90 degrees.
-      target_speed:
+      open_speed:
         type: float32
-        doc: Open loop rotation speed, or maximum (abs) velocity for closed loop control.
-        
+        doc: Open loop rotation speed.
+      closed_current:
+        type: float32
+      closed_speed:
+        type: float32
+        doc: Closed loop target rotation speed.
           
   DriveSchedule:
     doc: Set a series of driver states to be executed by the motor in sequence.

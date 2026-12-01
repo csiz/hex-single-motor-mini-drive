@@ -96,9 +96,10 @@ export function parse_readout(bare_readout, previous_readout) {
   
   const emf_stable_magnitude = bare_readout.emf_stable_magnitude / VOLTAGE_UNITS_PER_VOLT;
 
-  const active_pwm = bare_readout.active_pwm;
-
-  const active_angle = angle_units_to_radians(bare_readout.active_angle);
+  const open_angle = angle_units_to_radians(bare_readout.open_angle);
+  const open_pwm = bare_readout.open_pwm;
+  const closed_angle = angle_units_to_radians(bare_readout.closed_angle);
+  const closed_pwm = bare_readout.closed_pwm;
   const resistance = bare_readout.resistance;
   const resistance_gradient = bare_readout.resistance_gradient;
   const inductance = bare_readout.inductance;
@@ -145,6 +146,7 @@ export function parse_readout(bare_readout, previous_readout) {
 
   const battery_current = total_power_average / vcc_voltage;
 
+  const emf_detected = 1 * (emf_voltage_magnitude > emf_magnitude_stdev);
 
   // Recalculate calibration stuff so we can vizualize it
   // ----------------------------------------------------
@@ -286,9 +288,11 @@ export function parse_readout(bare_readout, previous_readout) {
     rotations,
 
     emf_stable_magnitude,
-    active_pwm,
-    active_angle,
-
+    emf_detected,
+    open_angle,
+    open_pwm,
+    closed_angle,
+    closed_pwm,
 
     // Calibration deduced voltages
     x_resistive_voltage,

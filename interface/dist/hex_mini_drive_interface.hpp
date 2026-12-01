@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.219.0";
+constexpr char const* VERSION_STRING = "0.222.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -115,7 +115,7 @@ static inline float read_float32(uint8_t const* buffer) {
 
 constexpr uint32_t VERSION_STRING_SIZE = 64;
 
-constexpr uint32_t HISTORY_SIZE = 120;
+constexpr uint32_t HISTORY_SIZE = 108;
 
 constexpr uint32_t MAX_MESSAGE_SIZE = 256;
 
@@ -290,10 +290,14 @@ struct Readout {
   float resistive_power_average;
   // A slower varying estimate of the EMF voltage magnitude.
   float emf_stable_magnitude;
+  // PWM for open loop driving.
+  int32_t open_pwm;
+  // Angle of open loop driving.
+  int32_t open_angle;
   // Current active PWM value applied to the motor.
-  float active_pwm;
+  float closed_pwm;
   // Current angle of the driving PWM signal applied to the motor.
-  int32_t active_angle;
+  int32_t closed_angle;
 };
 
 static inline void write_Readout(uint8_t * buffer, Readout const& value) {
@@ -390,9 +394,13 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 4;
   write_float32(buffer + offset, value.emf_stable_magnitude);;
   offset += 4;
-  write_float32(buffer + offset, value.active_pwm);;
+  write_int32(buffer + offset, value.open_pwm);;
   offset += 4;
-  write_int32(buffer + offset, value.active_angle);;
+  write_int32(buffer + offset, value.open_angle);;
+  offset += 4;
+  write_float32(buffer + offset, value.closed_pwm);;
+  offset += 4;
+  write_int32(buffer + offset, value.closed_angle);;
   offset += 4;
 }
 static inline Readout read_Readout(uint8_t const* buffer) {
@@ -492,9 +500,13 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   offset += 4;
   result.emf_stable_magnitude = read_float32(buffer + offset);
   offset += 4;
-  result.active_pwm = read_float32(buffer + offset);
+  result.open_pwm = read_int32(buffer + offset);
   offset += 4;
-  result.active_angle = read_int32(buffer + offset);
+  result.open_angle = read_int32(buffer + offset);
+  offset += 4;
+  result.closed_pwm = read_float32(buffer + offset);
+  offset += 4;
+  result.closed_angle = read_int32(buffer + offset);
   offset += 4;
   return result;
 }
@@ -811,34 +823,31 @@ static inline CalibrationInstance read_CalibrationInstance(uint8_t const* buffer
 // The complete driver state, these values control the motor behaviour.
 struct DriveState {
   // Flags controlling the behavior of the motor drive.
-  uint8_t motor_flags;
-  // Enable closed loop control, targetting a current, speed and drive offset 
-  // angle, which is usually +- 90 degrees relative to the rotor angle.
-  uint8_t closed_loop;
+  uint16_t motor_flags;
   // Time in pwm periods to drive the motor before stopping.
   uint16_t duration;
   // PWM or current value to use for driving the motor.
-  float target_value;
-  // Initial angle for the the open loop drive, or drive offset relative
-  // to the rotor angle for closed loop control, usually +- 90 degrees.
-  int32_t angle_value;
-  // Open loop rotation speed, or maximum (abs) velocity for closed loop control.
-  float target_speed;
+  float open_pwm;
+  // Open loop rotation speed.
+  float open_speed;
+  float closed_current;
+  // Closed loop target rotation speed.
+  float closed_speed;
 };
 
 static inline void write_DriveState(uint8_t * buffer, DriveState const& value) {
   size_t offset = 0;
-  write_uint8(buffer + offset, value.motor_flags);;
-  offset += 1;
-  write_uint8(buffer + offset, value.closed_loop);;
-  offset += 1;
+  write_uint16(buffer + offset, value.motor_flags);;
+  offset += 2;
   write_uint16(buffer + offset, value.duration);;
   offset += 2;
-  write_float32(buffer + offset, value.target_value);;
+  write_float32(buffer + offset, value.open_pwm);;
   offset += 4;
-  write_int32(buffer + offset, value.angle_value);;
+  write_float32(buffer + offset, value.open_speed);;
   offset += 4;
-  write_float32(buffer + offset, value.target_speed);;
+  write_float32(buffer + offset, value.closed_current);;
+  offset += 4;
+  write_float32(buffer + offset, value.closed_speed);;
   offset += 4;
 }
 static inline DriveState read_DriveState(uint8_t const* buffer) {
@@ -846,17 +855,17 @@ static inline DriveState read_DriveState(uint8_t const* buffer) {
   
   DriveState result;
   
-  result.motor_flags = read_uint8(buffer + offset);
-  offset += 1;
-  result.closed_loop = read_uint8(buffer + offset);
-  offset += 1;
+  result.motor_flags = read_uint16(buffer + offset);
+  offset += 2;
   result.duration = read_uint16(buffer + offset);
   offset += 2;
-  result.target_value = read_float32(buffer + offset);
+  result.open_pwm = read_float32(buffer + offset);
   offset += 4;
-  result.angle_value = read_int32(buffer + offset);
+  result.open_speed = read_float32(buffer + offset);
   offset += 4;
-  result.target_speed = read_float32(buffer + offset);
+  result.closed_current = read_float32(buffer + offset);
+  offset += 4;
+  result.closed_speed = read_float32(buffer + offset);
   offset += 4;
   return result;
 }
@@ -867,7 +876,7 @@ static inline void write_DriveSchedule(uint8_t * buffer, DriveSchedule const& va
   size_t offset = 0;
   for (size_t i = 0; i < 6; ++i) {
     write_DriveState(buffer + offset, value[i]);;
-    offset += 16;
+    offset += 20;
   }
 }
 
@@ -876,7 +885,7 @@ static inline DriveSchedule read_DriveSchedule(uint8_t const* buffer) {
   size_t offset = 0;
   for (size_t i = 0; i < 6; ++i) {
     result[i] = read_DriveState(buffer + offset);
-    offset += 16;
+    offset += 20;
   }
   return result;
 }
@@ -1513,16 +1522,16 @@ constexpr size_t message_size(MessageCode code) {
     case MessageCode::NULL_MESSAGE_CODE: return 2;
     case MessageCode::GET_VERSION: return 2;
     case MessageCode::VERSION: return 66;
-    case MessageCode::READOUT: return 174;
+    case MessageCode::READOUT: return 182;
     case MessageCode::INFO: return 18;
     case MessageCode::STREAM_READOUTS: return 6;
     case MessageCode::GET_READOUTS_SNAPSHOT: return 6;
     case MessageCode::GET_INFO: return 2;
     case MessageCode::SET_STATE_OFF: return 2;
     case MessageCode::SET_STATE_FREEWHEEL: return 2;
-    case MessageCode::SET_DRIVE_STATE: return 18;
-    case MessageCode::SET_DRIVE_SCHEDULE: return 98;
-    case MessageCode::SET_STATE_DRIVE_6_SECTOR: return 18;
+    case MessageCode::SET_DRIVE_STATE: return 22;
+    case MessageCode::SET_DRIVE_SCHEDULE: return 122;
+    case MessageCode::SET_STATE_DRIVE_6_SECTOR: return 22;
     case MessageCode::SET_STATE_SEEK_ANGLE: return 22;
     case MessageCode::CALIBRATION: return 58;
     case MessageCode::GET_CALIBRATION: return 2;
@@ -1566,9 +1575,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::READOUT: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::READOUT));
-      if (max_size < 2 + 172) return 0;
+      if (max_size < 2 + 180) return 0;
       write_Readout(buffer + 2, std::get<Readout>(message.message_data));
-      return 174;
+      return 182;
     }
     case MessageCode::INFO: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::INFO));
@@ -1602,21 +1611,21 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::SET_DRIVE_STATE: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::SET_DRIVE_STATE));
-      if (max_size < 2 + 16) return 0;
+      if (max_size < 2 + 20) return 0;
       write_DriveState(buffer + 2, std::get<DriveState>(message.message_data));
-      return 18;
+      return 22;
     }
     case MessageCode::SET_DRIVE_SCHEDULE: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::SET_DRIVE_SCHEDULE));
-      if (max_size < 2 + 96) return 0;
+      if (max_size < 2 + 120) return 0;
       write_DriveSchedule(buffer + 2, std::get<DriveSchedule>(message.message_data));
-      return 98;
+      return 122;
     }
     case MessageCode::SET_STATE_DRIVE_6_SECTOR: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::SET_STATE_DRIVE_6_SECTOR));
-      if (max_size < 2 + 16) return 0;
+      if (max_size < 2 + 20) return 0;
       write_DriveState(buffer + 2, std::get<DriveState>(message.message_data));
-      return 18;
+      return 22;
     }
     case MessageCode::SET_STATE_SEEK_ANGLE: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::SET_STATE_SEEK_ANGLE));
@@ -1740,7 +1749,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::READOUT: {
-      if (size != 2 + 172) return false;
+      if (size != 2 + 180) return false;
       message.message_data = read_Readout(buffer + 2);
       return true;
     }
@@ -1775,17 +1784,17 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::SET_DRIVE_STATE: {
-      if (size != 2 + 16) return false;
+      if (size != 2 + 20) return false;
       message.message_data = read_DriveState(buffer + 2);
       return true;
     }
     case MessageCode::SET_DRIVE_SCHEDULE: {
-      if (size != 2 + 96) return false;
+      if (size != 2 + 120) return false;
       message.message_data = read_DriveSchedule(buffer + 2);
       return true;
     }
     case MessageCode::SET_STATE_DRIVE_6_SECTOR: {
-      if (size != 2 + 16) return false;
+      if (size != 2 + 20) return false;
       message.message_data = read_DriveState(buffer + 2);
       return true;
     }

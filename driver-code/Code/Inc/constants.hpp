@@ -453,8 +453,8 @@ const hex_mini_drive::CalibrationParameters default_calibration_parameters = {
     .inductance_ki = std::pow(2, -11),
     .inductance_saliency_ki = std::pow(2, -11),
     .saliency_angle_ki = std::pow(2, -7),
-    .hysteresis_loss_ki = std::pow(2, -15),
-    .hysteresis_angle_ki = std::pow(2, -9),
+    .hysteresis_loss_ki = std::pow(2, -14),
+    .hysteresis_angle_ki = std::pow(2, -8),
     .eddy_resistance_ki = 0,
     .motor_constant_ki = std::pow(2, -10),
     .stats_ki = std::pow(2, -8),
@@ -498,17 +498,18 @@ const hex_mini_drive::ControlParameters default_control_parameters = {
     .angle_from_hall_ki = std::pow(2, -4),
     .lead_angle_control_ki = std::pow(2, -8),
     .angle_from_saliency_ki = std::pow(2, -4),
-    .angle_from_hysteresis_ki = std::pow(2, -4),
+    .angle_from_hysteresis_ki = std::pow(2, -6),
 
     .emf_min_angular_speed = 25.f * angle_base / static_cast<float>(pwm_cycles_per_second),
     .emf_uncertainty_threshold = 256,
 
-    .torque_control_ki = 2.0f * amps_per_current_units,
+    .torque_control_ki = 0.5f * amps_per_current_units,
     .torque_control_kff = 0.1f,
 
     .battery_power_control_ki = 4.0f,
     .battery_power_control_kff = 0.1f,
-    .speed_control_ki = 100.0f * angle_base_inverse,
+
+    .speed_control_ki = 10.0f * angle_base_inverse,
     .speed_control_kff = 0.1f,
 
 

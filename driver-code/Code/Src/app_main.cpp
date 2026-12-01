@@ -24,8 +24,7 @@
 // -----------------------
 
 int32_t angle = 0;
-int32_t active_angle = 0;
-float active_pwm = 0;
+int32_t open_angle = 0;
 
 // Main loop stats tracking
 // ------------------------
@@ -120,10 +119,9 @@ static inline void start_calibration_series() {
 
   drive_state_queue.write(hex_mini_drive::DriveState{
     .motor_flags = ENABLE_ALL_OUTPUTS,
-    .closed_loop = false,
     .duration = calibration_parameters.instance_duration,
-    .target_value = calibration_instance.target_pwm,
-    .target_speed = calibration_instance.target_speed,
+    .open_pwm = calibration_instance.target_pwm,
+    .open_speed = calibration_instance.target_speed,
   });
 }
 
@@ -371,17 +369,15 @@ static inline void handle_message(hex_mini_drive::Message const& message) {
       return;
 
     case SAVE_SETTINGS_TO_FLASH:
-      if(active_pwm == 0.0f){
-        save_settings_to_flash(calibration, calibration_parameters, control_parameters);
+      save_settings_to_flash(calibration, calibration_parameters, control_parameters);
 
-        calibration = get_calibration();
-        control_parameters = get_control_parameters();
-        
-        queue_message(hex_mini_drive::Message{
-          .message_code = hex_mini_drive::MessageCode::SETTINGS_SAVED_TO_FLASH,
-          .message_data = {}
-        });
-      }
+      calibration = get_calibration();
+      control_parameters = get_control_parameters();
+      
+      queue_message(hex_mini_drive::Message{
+        .message_code = hex_mini_drive::MessageCode::SETTINGS_SAVED_TO_FLASH,
+        .message_data = {}
+      });
       return;
 
     
@@ -456,8 +452,7 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
   last_readout_number = readout.readout_number;
 
   angle = readout.angle;
-  active_angle = readout.active_angle;
-  active_pwm = readout.active_pwm;
+  open_angle = readout.open_angle;
 
   // TODO: redo the saliency angle adjustments (we might wanna do this in the drive loop i reckon, and leave the rest of the calibration logic here).
   // // Accumulate angle adjustments and send over until we reduce the saliency_angle_offset to 0.
@@ -471,7 +466,9 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
   // --------------
 
   const bool emf_detected = square(readout.emf_voltage_magnitude) > readout.emf_magnitude_variance;
-  const bool emf_angle_fix = emf_detected and (readout.emf_angle_variance < control_parameters.emf_angle_suspected_threshold);
+  const float emf_speed_constant_sq = square(readout.emf_speed_constant);
+  const bool emf_fix = emf_speed_constant_sq > readout.emf_speed_constant_variance * control_parameters.emf_speed_constant_confirmed_threshold;
+
 
   // Keep track of the control mode and send drive_state commands to the interrupt loop if required.
   switch(control_mode) {
@@ -505,7 +502,7 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
     
     // Switch back to idle when the drive schedule has completed.
     case ControlMode::DRIVE_SCHEDULE: {
-      active_learning_rate = emf_angle_fix ? 0.0f : 0.1f;
+      active_learning_rate = emf_fix ? 0.0f : 0.1f;
 
       if (not drive_state_queue.read_available()) control_mode = ControlMode::IDLE;
       break;

@@ -94,6 +94,14 @@ static inline MotorOutputs compute_motor_outputs(int32_t const& angle, float con
     };
 }
 
+static inline MotorOutputs operator+(MotorOutputs const& a, MotorOutputs const& b){
+    return MotorOutputs{
+        .u_duty = a.u_duty + b.u_duty,
+        .v_duty = a.v_duty + b.v_duty,
+        .w_duty = a.w_duty + b.w_duty
+    };
+}
+
 // ADC readings and calculation loop
 // ---------------------------------
 
@@ -644,76 +652,78 @@ void ADC1_2_IRQHandler(void){
         drive_duration_remaining -= 1;
     } else {
         drive_duration_remaining = drive_state.duration;
-        readout.active_angle = drive_state.angle_value;
     }
 
+
+    // Drive the inductors around a circle at the specified PWM and speed.
+    readout.open_angle += static_cast<int32_t>(drive_state.open_speed);
+
+    // Copy the commanded PWM value from the drive command to our readout state.
+    readout.open_pwm = emf_angle_fix ? 0 : clip_to(0, readout.live_max_pwm, drive_state.open_pwm);
 
     // Drive in closed loop control relative to the rotor angle and targetting a max torque and speed.
-    if (drive_state.closed_loop) {
-        // Get the rotation direction from the target speed.
-        const int32_t target_sign = (drive_state.target_speed < 0) ? -1 : 1;
-        // Use the previous sign to determine the absolute value of the target speed.
-        const float target_abs_speed = drive_state.target_speed * target_sign;
-        // Adjust the actual speed based on the target direction (it's cheaper to reuse
-        // the target_sign this way than to compute the absolute speed, it also
-        // gives us the correct distance in speed units betwen target and actual speed).
-        const float sign_adjusted_speed = readout.angular_speed * target_sign;
-        // Use the sign of the target speed to determine the direction of the angle offset.
-        const int32_t target_angle_offset = drive_state.angle_value * target_sign;
-            
-        // Get the pwm adjustment to obtain the desired current magnitude.
-        const float current_adjustment = (
-            (drive_state.target_value - current_magnitude) * 
-            control_parameters.torque_control_ki
-        );
 
-        // Get the speed adjustment to obtain the desired speed.
-        const float speed_adjustment = (
-            (target_abs_speed - sign_adjusted_speed) * 
-            control_parameters.speed_control_ki
-        );
+    // Get the rotation direction from the target speed.
+    const int32_t target_sign = (drive_state.closed_speed < 0) ? -1 : 1;
+    // Use the previous sign to determine the absolute value of the target speed.
+    const float target_abs_speed = drive_state.closed_speed * target_sign;
+    // Adjust the actual speed based on the target direction (it's cheaper to reuse
+    // the target_sign this way than to compute the absolute speed, it also
+    // gives us the correct distance in speed units betwen target and actual speed).
+    const float sign_adjusted_speed = readout.angular_speed * target_sign;
+    // Use the sign of the target speed to determine the direction of the angle offset.
+    const int32_t target_angle_offset = quarter_circle * target_sign;
+        
+    // Get the pwm adjustment to obtain the desired current magnitude.
+    const float current_adjustment = (
+        (drive_state.closed_current - current_magnitude) * 
+        control_parameters.torque_control_ki
+    );
 
-        // Use the conservative PWM to achieve either the target speed or commanded current magnitude, whichever comes first.
-        readout.active_pwm = clip_to(0, readout.live_max_pwm, readout.active_pwm + min(speed_adjustment, current_adjustment));
-        
-        // Target the sign adjusted angle_value normally.
-        readout.active_angle = readout.active_angle + static_cast<int32_t>(readout.angular_speed + (
-            (target_angle_offset - current_angle_offset) * control_parameters.lead_angle_control_ki
-        ));
-        
-        
-        // TODO: fix the breaking logic or maybe make it a special command from the main loop.
-        // Hmm, maybe we can use the driver_state.angle_value being opposite of angular_speed
-        // as a signal that we want to achieve breaking.
-        
-        // // We're breaking if the motor is moving the opposite direction the target speed.
-        // const bool breaking = emf_fix and sign_adjusted_speed < 0;
-        
-        // // We need to treat breaking case separately because all behaviour reverses sign
-        // // when we try to absorb energy from the rotor (regenerative braking).
-        // if (breaking) {
-        //     // If breaking we need to reverse our pwm and angle adjustments to max out on the
-        //     // commanded current magnitude (regenerative breaking). Because to reduce current
-        //     // absorbed during breaking, we need to increase PWM! So that we compensate for
-        //     // the back EMF harder.
-        //     active_pwm = clip_to(0, live_max_pwm, active_pwm - current_adjustment);
-        //     // Target the mirror current angle if breaking.
-        //     active_angle += static_cast<int32_t>(readout.angular_speed + (
-        //         (target_angle_offset - current_angle_offset + half_circle) * 
-        //         control_parameters.lead_angle_control_ki
-        //     ));
-        // }
+    // Get the speed adjustment to obtain the desired speed.
+    const float speed_adjustment = (
+        (target_abs_speed - sign_adjusted_speed) * 
+        control_parameters.speed_control_ki
+    );
+
+    // Use the conservative PWM to achieve either the target speed or commanded current magnitude, whichever comes first.
+    readout.closed_pwm = clip_to(0, readout.live_max_pwm - readout.open_pwm, readout.closed_pwm + min(speed_adjustment, current_adjustment));
+    
+    // Target the sign adjusted angle_value normally.
+    readout.closed_angle += static_cast<int32_t>(readout.angular_speed + (
+        (target_angle_offset - current_angle_offset) * control_parameters.lead_angle_control_ki
+    ));
+    
+    
+    // TODO: fix the breaking logic or maybe make it a special command from the main loop.
+    // Hmm, maybe we can use the driver_state.angle_value being opposite of angular_speed
+    // as a signal that we want to achieve breaking.
+    
+    // // We're breaking if the motor is moving the opposite direction the target speed.
+    // const bool breaking = emf_fix and sign_adjusted_speed < 0;
+    
+    // // We need to treat breaking case separately because all behaviour reverses sign
+    // // when we try to absorb energy from the rotor (regenerative braking).
+    // if (breaking) {
+    //     // If breaking we need to reverse our pwm and angle adjustments to max out on the
+    //     // commanded current magnitude (regenerative breaking). Because to reduce current
+    //     // absorbed during breaking, we need to increase PWM! So that we compensate for
+    //     // the back EMF harder.
+    //     active_pwm = clip_to(0, live_max_pwm, active_pwm - current_adjustment);
+    //     // Target the mirror current angle if breaking.
+    //     active_angle += static_cast<int32_t>(readout.angular_speed + (
+    //         (target_angle_offset - current_angle_offset + half_circle) * 
+    //         control_parameters.lead_angle_control_ki
+    //     ));
+    // }
     // Drive in open loop control.
-    } else {
-        // Drive the inductors around a circle at the specified PWM and speed.
-        readout.active_angle = readout.active_angle + static_cast<int32_t>(drive_state.target_speed);
-        // Copy the commanded PWM value from the drive command to our readout state.
-        readout.active_pwm = clip_to(0, readout.live_max_pwm, drive_state.target_value);
-    }
 
     
     // Calculate and store desired motor pwm;
-    motor_outputs = compute_motor_outputs(readout.active_angle, readout.active_pwm);
+    motor_outputs = (
+        compute_motor_outputs(readout.open_angle, readout.open_pwm) +
+        compute_motor_outputs(readout.closed_angle, readout.closed_pwm)
+    );
 
     // Send the command to the timer compare registers. Set the registers close to when cycle_end_tick 
     // is set so we can properly track the value for the next cycle. There's a half cycle delay if
