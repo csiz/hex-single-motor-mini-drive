@@ -1230,10 +1230,10 @@ const plot_readout_flags = plot_lines({
   x_label: "Time (ms)",
   y_label: "Flag setting",
   channels: [
-    {y: "emf_detected", label: "EMF detected", color: colors_categories[3]},
-    {y: "emf_fix", label: "EMF speed fix", color: colors_categories[4]},
     {y: "current_detected", label: "Current detected", color: colors_categories[6]},
-    {y: "emf_counter", label: "EMF counter", color: colors_categories[7]},
+    {y: "emf_detected", label: "EMF detected", color: colors_categories[3]},
+    {y: "emf_angle_fix", label: "EMF Angle Fix", color: colors_categories[7]},
+    {y: "emf_fix", label: "EMF fix", color: colors_categories[4]},
     {y: "hall_u", label: "Hall U", color: colors.u},
     {y: "hall_v", label: "Hall V", color: colors.v},
     {y: "hall_w", label: "Hall W", color: colors.w},

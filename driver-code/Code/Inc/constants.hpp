@@ -116,6 +116,9 @@ constexpr uint8_t emf_fix_bit_mask = 0b1 << emf_fix_bit_offset;
 constexpr size_t emf_detected_bit_offset = 6;
 constexpr uint8_t emf_detected_bit_mask = 0b1 << emf_detected_bit_offset;
 
+constexpr size_t emf_angle_fix_bit_offset = 7;
+constexpr uint8_t emf_angle_fix_bit_mask = 0b1 << emf_angle_fix_bit_offset;
+
 // Position constants
 // ------------------
 
@@ -503,13 +506,13 @@ const hex_mini_drive::ControlParameters default_control_parameters = {
     .emf_min_angular_speed = 25.f * angle_base / static_cast<float>(pwm_cycles_per_second),
     .emf_uncertainty_threshold = 256,
 
-    .torque_control_ki = 0.5f * amps_per_current_units,
+    .torque_control_ki = 0.1f * amps_per_current_units,
     .torque_control_kff = 0.1f,
 
     .battery_power_control_ki = 4.0f,
     .battery_power_control_kff = 0.1f,
 
-    .speed_control_ki = 10.0f * angle_base_inverse,
+    .speed_control_ki = 1.0f * angle_base_inverse,
     .speed_control_kff = 0.1f,
 
 
@@ -519,7 +522,7 @@ const hex_mini_drive::ControlParameters default_control_parameters = {
     .seek_kd = 0.0f,
 
     .emf_speed_constant_ki = std::pow(2, -8),
-    .emf_angle_suspected_threshold = square(quarter_circle / 3),
-    .emf_speed_constant_confirmed_threshold = 16.0f,
+    .emf_angle_suspected_threshold = square(0.05f * radians_to_angle_units),
+    .emf_speed_constant_confirmed_threshold = 1.0f,
 
 };

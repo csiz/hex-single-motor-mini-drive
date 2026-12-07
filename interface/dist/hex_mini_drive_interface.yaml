@@ -220,8 +220,12 @@ definitions:
         type: uint16
         doc: Readout number; used to identify the readout in the history.
       
+      state_flags:
+        type: uint8
+        doc: State flags of the motor.
+        
       motor_flags:
-        type: uint16
+        type: uint8
         doc: Motor status flags.
         
       duration_remaining:
@@ -282,6 +286,19 @@ definitions:
       y_voltage_error:
         type: float32
         doc: Error in y voltage.
+
+      x_error_filter_1:
+        type: float32
+        doc: State variable 1 for the x error filter.
+      x_error_filter_2:
+        type: float32
+        doc: State variable 2 for the x error filter.
+      y_error_filter_1:
+        type: float32
+        doc: State variable 1 for the y error filter.
+      y_error_filter_2:
+        type: float32
+        doc: State variable 2 for the y error filter.
 
       rotations:
         type: int32

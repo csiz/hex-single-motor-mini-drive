@@ -2,6 +2,7 @@
 
 // Square a number.
 #include <cstdint>
+#include <tuple>
 
 static inline constexpr float ewma(float const& previous, float const& value, float const& alpha) {
     return previous + alpha * (value - previous);
@@ -87,4 +88,53 @@ static inline constexpr int16_t faster_abs(int16_t value) {
 // Get the absolute value of a number; somehow the std implementation is slower.
 static inline constexpr float faster_abs(float value) {
     return value < 0.f ? -value : value;
+}
+
+struct StateVariableFilterCoefficients {
+    float a1 = 0.91158667f;
+    float a2 = 0.05974855f;
+    float a3 = 0.00391613f;
+    float k = 1.41421356f;
+};
+
+static inline StateVariableFilterCoefficients generate_coefficients(const float f_cutoff, const float f_sampling_inverse) {
+    float x  = 3.14159265f * f_cutoff * f_sampling_inverse;
+    float x2 = x * x;
+    
+    // 2-term Taylor approximation of tan(x), accurate to < 0.015% for fc < fs/10
+    float g  = x * (1.0f + 0.33333334f * x2);
+    
+    const float k  = 1.41421356f;
+    const float a1 = 1.0f / (1.0f + g * (g + k));
+    const float a2 = g * a1;
+    const float a3 = g * a2;
+    return {a1, a2, a3, k};
+}
+
+static inline float state_variable_filter(
+    const float input, 
+    float & filter_1, 
+    float & filter_2, 
+    StateVariableFilterCoefficients const& coeffs
+) {
+    // 1. Subtract stored low-pass state from the new input
+    const float high_pass_feedback = input - filter_2;
+
+    // 2. Compute current band-pass and low-pass node outputs
+    const float band_pass = (coeffs.a1 * filter_1) + (coeffs.a2 * high_pass_feedback);
+    const float low_pass  = filter_2 + (coeffs.a2 * filter_1) + (coeffs.a3 * high_pass_feedback);
+
+    // 3. Update the two integrator memories for the next sample tick
+    filter_1 = (2.0f * band_pass) - filter_1;
+    filter_2 = (2.0f * low_pass)  - filter_2;
+
+    // 4. Return the separated outputs (no need to store these between calls)
+    return low_pass;
+}
+
+static inline std::tuple<float, float> rotate(float const& x, float const& y, float const& cos_angle, float const& sin_angle){
+    return {
+        x * cos_angle - y * sin_angle, 
+        x * sin_angle + y * cos_angle
+    };
 }

@@ -20,6 +20,8 @@ hex_mini_drive::Calibration calibration = get_calibration();
 
 float active_learning_rate = 0.f;
 
+StateVariableFilterCoefficients active_filter_coeffs = {};
+
 hex_mini_drive::CalibrationParameters calibration_parameters = get_calibration_parameters();
 
 hex_mini_drive::ControlParameters control_parameters = get_control_parameters();

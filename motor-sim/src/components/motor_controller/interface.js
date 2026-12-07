@@ -27,6 +27,13 @@ export function parse_readout(bare_readout, previous_readout) {
   const readout_number = bare_readout.readout_number;
   const cycle_start_tick = bare_readout.cycle_start_tick;
   const cycle_end_tick = bare_readout.cycle_end_tick;
+  const {
+    hall_state,
+    current_detected,
+    emf_fix,
+    emf_detected,
+    emf_angle_fix,
+  } = parse_state_flags(bare_readout.state_flags);
   const duration_remaining = bare_readout.duration_remaining;
   const motor_flags = bare_readout.motor_flags;
   const ref_readout = bare_readout.ref_readout;
@@ -154,8 +161,6 @@ export function parse_readout(bare_readout, previous_readout) {
   const emf_voltage_angle_offset = normalize_radians(emf_voltage_angle - predicted_angle);
 
   const battery_current = total_power_average / vcc_voltage;
-
-  const emf_detected = 1 * (emf_voltage_magnitude > emf_magnitude_stdev);
 
   // Recalculate calibration stuff so we can vizualize it
   // ----------------------------------------------------
@@ -299,7 +304,10 @@ export function parse_readout(bare_readout, previous_readout) {
     rotations,
 
     emf_stable_magnitude,
+    current_detected,
     emf_detected,
+    emf_angle_fix,
+    emf_fix,
     open_angle,
     open_pwm,
     closed_angle,

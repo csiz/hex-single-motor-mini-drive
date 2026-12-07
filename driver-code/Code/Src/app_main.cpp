@@ -466,8 +466,6 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
   // --------------
 
   const bool emf_detected = square(readout.emf_voltage_magnitude) > readout.emf_magnitude_variance;
-  const float emf_speed_constant_sq = square(readout.emf_speed_constant);
-  const bool emf_fix = emf_speed_constant_sq > readout.emf_speed_constant_variance * control_parameters.emf_speed_constant_confirmed_threshold;
 
 
   // Keep track of the control mode and send drive_state commands to the interrupt loop if required.
@@ -502,7 +500,7 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
     
     // Switch back to idle when the drive schedule has completed.
     case ControlMode::DRIVE_SCHEDULE: {
-      active_learning_rate = emf_fix ? 0.0f : 0.1f;
+      active_learning_rate = 0.1f;
 
       if (not drive_state_queue.read_available()) control_mode = ControlMode::IDLE;
       break;
