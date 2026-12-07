@@ -112,6 +112,9 @@ export function parse_readout(bare_readout, previous_readout) {
   const current_angle_offset = normalize_radians(current_angle - predicted_angle);
   const current_angular_speed = speed_units_to_rotations_per_millisecond(bare_readout.current_angular_speed);
 
+  const x_voltage_error = bare_readout.x_voltage_error / VOLTAGE_UNITS_PER_VOLT;
+  const y_voltage_error = bare_readout.y_voltage_error / VOLTAGE_UNITS_PER_VOLT;
+
   // Additional computations
   // -----------------------
   
@@ -212,14 +215,14 @@ export function parse_readout(bare_readout, previous_readout) {
   // Especially because the resistance voltage and EMF voltage are covarying quantities.
   // Inductance and the saliency bias are also highly sensitive to any lag in the EMF estimation.
 
-  const x_voltage_error = (
+  const web_x_voltage_error = (
     x_resistive_voltage + 
     x_inductance_voltage + 
     x_inductance_saliency_voltage +
     x_hysteresis_loss_voltage +
     -x_drive_voltage
   );
-  const y_voltage_error = (
+  const web_y_voltage_error = (
     y_resistive_voltage + 
     y_inductance_voltage + 
     y_inductance_saliency_voltage +
@@ -231,8 +234,7 @@ export function parse_readout(bare_readout, previous_readout) {
   // Defining the loss as the square(x_voltage_error) + square(y_voltage_error) we get the derivative gradients with 
   // respect to each of the parameters we're tracking. We only care about the sign so we should be careful to skip updates when 
   // there isn't enough energy in the error to warrant an update.
-  const voltage_error = Math.sqrt(square(x_voltage_error) + square(y_voltage_error));
-
+  const voltage_error = Math.sqrt(square(web_x_voltage_error) + square(web_y_voltage_error));
 
   // Return the complete readout
   // ---------------------------

@@ -309,6 +309,7 @@ void ADC1_2_IRQHandler(void){
         x_inductance_saliency_voltage +
         x_hysteresis_loss_voltage +
         -readout.x_drive_voltage
+        -predicted_x_emf_voltage
     );
     readout.y_voltage_error = (
         y_resistive_voltage +
@@ -316,13 +317,11 @@ void ADC1_2_IRQHandler(void){
         y_inductance_saliency_voltage +
         y_hysteresis_loss_voltage +
         -readout.y_drive_voltage
+        -predicted_y_emf_voltage
     );
 
-    const float x_emf_voltage_error = readout.x_voltage_error - predicted_x_emf_voltage;
-    const float y_emf_voltage_error = readout.y_voltage_error - predicted_y_emf_voltage;
-
-    const float x_emf_voltage = predicted_x_emf_voltage + x_emf_voltage_error * control_parameters.loop_fast_ki;
-    const float y_emf_voltage = predicted_y_emf_voltage + y_emf_voltage_error * control_parameters.loop_fast_ki;
+    const float x_emf_voltage = predicted_x_emf_voltage + readout.x_voltage_error * control_parameters.loop_fast_ki;
+    const float y_emf_voltage = predicted_y_emf_voltage + readout.y_voltage_error * control_parameters.loop_fast_ki;
 
     // Send the emf values to the CORDIC asap.
     set_cordic(x_emf_voltage, y_emf_voltage);
@@ -347,27 +346,29 @@ void ADC1_2_IRQHandler(void){
     readout.emf_voltage_angular_speed = ewma(
         readout.emf_voltage_angular_speed,
         readout.emf_voltage_angle - old_emf_voltage_angle,
-        control_parameters.loop_fast_ki
+        control_parameters.loop_slow_ki
     );
     
     // Defining the loss as the square(x_voltage_error) + square(y_voltage_error) we get the derivative gradients with 
     // respect to each of the parameters we're tracking. We only care about the sign so we should be careful to skip updates when 
     // there isn't enough energy in the error to warrant an update.
-    // const float square_voltage_error = square(x_voltage_error) + square(y_voltage_error);
-
-    const float instant_emf_variance = square(x_emf_voltage_error) + square(y_emf_voltage_error);
+    const float square_voltage_error = square(readout.x_voltage_error) + square(readout.y_voltage_error);
 
     // Use the worst of the instantaneous variance or the filtered variance to track the worst case variance.
     readout.emf_magnitude_variance = ewma(
         readout.emf_magnitude_variance,
-        instant_emf_variance,
-        control_parameters.loop_fast_ki
+        square_voltage_error,
+        control_parameters.loop_slow_ki
     );
 
 
     // Compute a second tracker for the emf magnitude that is lagged exactly the same as the angular speed estimate
     // so that we can compute an unbiased motor constant.
-    readout.emf_stable_magnitude = readout.emf_stable_magnitude + (readout.emf_voltage_magnitude - readout.emf_stable_magnitude) * control_parameters.loop_fast_ki;
+    readout.emf_stable_magnitude = ewma(
+        readout.emf_stable_magnitude,
+        readout.emf_voltage_magnitude,
+        control_parameters.loop_slow_ki
+    );
 
     // Check if the EMF angle is relatively stable. This is a proxy for detecting emf because at 0 speed, 0 emf, and
     // random noise readings for the u, v, w phases we should detect a random emf voltage of very low magnitude. Which
@@ -420,14 +421,15 @@ void ADC1_2_IRQHandler(void){
 
     const float emf_speed_constant_sq = square(readout.emf_speed_constant);
 
-    // Calculate the rotor speed as a low pass of the detected emf speed.
-    const float angular_speed_error = emf_detected * (readout.emf_speed_constant * emf_speed_constant_conversion * readout.emf_voltage_magnitude) - readout.angular_speed;
-
-    // Use the integral gain, but decay to 0 on loss of EMF certainty.
-    readout.angular_speed += angular_speed_error * control_parameters.angle_from_emf_ki;
-
     // Declare that we have an EMF fix if our speed is greater than the measurment error.
     const bool emf_fix = emf_speed_constant_sq > readout.emf_speed_constant_variance * control_parameters.emf_speed_constant_confirmed_threshold;
+
+    // Calculate the rotor speed as a low pass of the detected emf speed., but decay to 0 on loss of EMF certainty.
+    readout.angular_speed = ewma(
+        readout.angular_speed,
+        emf_detected * (readout.emf_speed_constant * emf_speed_constant_conversion * readout.emf_voltage_magnitude),
+        control_parameters.angle_from_emf_ki
+    );
 
 
     // Update calibration parameters
