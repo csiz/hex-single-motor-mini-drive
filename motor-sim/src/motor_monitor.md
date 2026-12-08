@@ -1061,6 +1061,7 @@ const plot_speed = plot_lines({
     {y: "current_angular_speed", label: "Current Angular Speed", color: colors_categories[4]},
     {y: "emf_voltage_angular_speed", label: "EMF Voltage Angular Speed", color: colors.voltage_angle},
     {y: "emf_angle_stdev", label: "EMF Angle stdev", color: colors.angle_driven},
+    {y: (d)=> d.emf_angle_fix * d.emf_angle_stdev, label: "EMF Angle stdev (fixed)", color: d3.color(colors.angle_driven).brighter(1)},
     {y: "emf_speed_constant", label: "EMF Speed Constant", color: colors_categories[5]},
     {y: "emf_speed_constant_stdev", label: "EMF Speed Constant stdev", color: colors_categories[6]},
   ],

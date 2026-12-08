@@ -336,8 +336,6 @@ void ADC1_2_IRQHandler(void){
     // Back EMF angle observer
     // -----------------------
 
-    const int32_t old_emf_voltage_angle = readout.emf_voltage_angle;
-
     // Get the angle measured from EMF relative to the predicted rotor angle.
     std::tie(readout.emf_voltage_angle, readout.emf_voltage_magnitude) = get_cordic();
 
@@ -346,13 +344,19 @@ void ADC1_2_IRQHandler(void){
     // causes the angle to jump wildy and stabilize at about 90degree sqrt(variance).
     const bool emf_detected = square(readout.emf_voltage_magnitude) > readout.emf_voltage_variance;
 
+    const int32_t emf_angle_error = readout.emf_voltage_angle - predicted_emf_voltage_angle;
+    
     // The variance will be the square of the angle error, it should fluctuate wildly at standstill when the emf vector is near 0.
-    const float instant_emf_angle_variance = square(readout.emf_voltage_angle - predicted_emf_voltage_angle);
-
-    // Track the worst case variance for speed, the max of the instantaneous speed variance and the filtered speed variance.
     readout.emf_angle_variance = ewma(
         readout.emf_angle_variance,
-        instant_emf_angle_variance,
+        square(emf_angle_error),
+        control_parameters.loop_fast_ki
+    );
+    
+    // Use the worst of the instantaneous variance or the filtered variance to track the worst case variance.
+    readout.emf_voltage_variance = ewma(
+        readout.emf_voltage_variance,
+        square(x_emf_voltage_error) + square(y_emf_voltage_error),
         control_parameters.loop_fast_ki
     );
     
@@ -367,17 +371,10 @@ void ADC1_2_IRQHandler(void){
     // estimate independently. We update it all the time so we can calculate the baseline variance for the angular speed.
     readout.emf_voltage_angular_speed = ewma(
         readout.emf_voltage_angular_speed,
-        emf_angle_fix * (readout.emf_voltage_angle - old_emf_voltage_angle),
-        control_parameters.loop_fast_ki
+        static_cast<int32_t>(emf_angle_fix) * (emf_angle_error + angle_traversed),
+        control_parameters.loop_slow_ki
     );
-    
 
-    // Use the worst of the instantaneous variance or the filtered variance to track the worst case variance.
-    readout.emf_voltage_variance = ewma(
-        readout.emf_voltage_variance,
-        square(x_emf_voltage_error) + square(y_emf_voltage_error),
-        control_parameters.loop_fast_ki
-    );
 
 
     // Compute a second tracker for the emf magnitude that is lagged exactly the same as the angular speed estimate
@@ -385,7 +382,7 @@ void ADC1_2_IRQHandler(void){
     readout.emf_stable_magnitude = ewma(
         readout.emf_stable_magnitude,
         readout.emf_voltage_magnitude,
-        control_parameters.loop_fast_ki
+        control_parameters.loop_slow_ki
     );
 
 
@@ -419,20 +416,42 @@ void ADC1_2_IRQHandler(void){
         instant_emf_speed_constant_variance,
         control_parameters.emf_speed_constant_ki
     );
-
-    // Calculate motor constant, speed, and acceleration
-    // -------------------------------------------------
-
-    const float emf_speed_constant_sq = square(readout.emf_speed_constant);
+    
+    // Angle update
+    // ------------
 
     // Declare that we have an EMF fix if our speed is greater than the measurment error.
-    const bool emf_fix = emf_speed_constant_sq > readout.emf_speed_constant_variance * control_parameters.emf_speed_constant_confirmed_threshold;
+    const bool emf_fix = square(readout.emf_speed_constant) > readout.emf_speed_constant_variance * control_parameters.emf_speed_constant_confirmed_threshold;
+    
+    // Integrate the EMF position error only if we're detecting EMF.
+    const int32_t emf_angle_adjustment = emf_fix * control_parameters.angle_from_emf_ki *
+        (readout.emf_voltage_angle + sign(readout.emf_speed_constant) * quarter_circle - readout.predicted_angle);
+
+
+    const int32_t saliency_angle_adjustment = readout.inductance_excited * (readout.saliency_angle - 2 * readout.predicted_angle) * control_parameters.angle_from_saliency_ki;
+
+    const int32_t angle_adjustment = emf_angle_adjustment + saliency_angle_adjustment + external_angle_adjustment;
+    
+    // Clear the external angle adjustment after applying it.
+    external_angle_adjustment = 0;
+
+    const int32_t old_angle = readout.angle;
+
+    // Calculate the new predicted_angle based on all the angle adjustments.
+    readout.angle = readout.predicted_angle + angle_adjustment;
 
     // Calculate the rotor speed as a low pass of the detected emf speed., but decay to 0 on loss of EMF certainty.
     readout.angular_speed = ewma(
         readout.angular_speed,
-        emf_detected * (readout.emf_speed_constant * emf_speed_constant_conversion * readout.emf_voltage_magnitude),
+        emf_fix * (readout.emf_speed_constant * emf_speed_constant_conversion * readout.emf_voltage_magnitude),
         control_parameters.angle_from_emf_ki
+    );
+
+    // Check if the angle overflowed and count rotations. Note, we need to flag the compiler to treat
+    // integer overflow as well defined behaviour!
+    readout.rotations += ((readout.angle - old_angle) > 0 ? 
+        (readout.angle < old_angle ? +1 : 0) :
+        (readout.angle > old_angle ? -1 : 0)
     );
 
     readout.state_flags = (
@@ -441,7 +460,6 @@ void ADC1_2_IRQHandler(void){
         (emf_detected << emf_detected_bit_offset) |
         (emf_angle_fix << emf_angle_fix_bit_offset)
     );
-
 
     // Update calibration parameters
     // -----------------------------
@@ -457,7 +475,7 @@ void ADC1_2_IRQHandler(void){
     // we are driving with enough power to get any information.
     readout.drive_voltage_excited = square_drive_voltage > calibration_parameters.voltage_variance;
 
-    const bool enable_learning = readout.drive_voltage_excited & (not emf_detected);
+    const bool enable_learning = readout.drive_voltage_excited & (not emf_fix);
     
     const float learning_rate = enable_learning * active_learning_rate;
 
@@ -534,34 +552,6 @@ void ADC1_2_IRQHandler(void){
     ) * voltage_error_to_angle_units_scaling;
     readout.hysteresis_angle = predicted_hysteresis_angle - static_cast<int32_t>(hysteresis_angle_gradient * calibration_parameters.hysteresis_angle_ki);
 
-
-    // Angle update
-    // ------------
-    
-    // Integrate the EMF position error only if we're detecting EMF.
-    const int32_t emf_angle_adjustment = emf_fix * control_parameters.angle_from_emf_ki *
-        // Aim to the axis corrected angle if we have certainty in the emf speed sign.
-        (readout.emf_voltage_angle + (readout.angular_speed > 0 ? quarter_circle : neg_quarter_circle) - readout.predicted_angle);
-
-
-    const int32_t saliency_angle_adjustment = (not emf_fix) * readout.inductance_excited * (readout.saliency_angle - 2 * readout.predicted_angle) * control_parameters.angle_from_saliency_ki;
-
-    const int32_t angle_adjustment = emf_angle_adjustment + saliency_angle_adjustment + external_angle_adjustment + angle_traversed;
-    
-    // Clear the external angle adjustment after applying it.
-    external_angle_adjustment = 0;
-
-    const int32_t old_angle = readout.angle;
-
-    // Calculate the new angpredicted_anglele based on all the angle adjustments.
-    readout.angle += angle_adjustment;
-
-    // Check if the angle overflowed and count rotations. Note, we need to flag the compiler to treat
-    // integer overflow as well defined behaviour!
-    readout.rotations += (angle_adjustment > 0 ? 
-        (readout.angle < old_angle ? +1 : 0) :
-        (readout.angle > old_angle ? -1 : 0)
-    );
 
     // Calculate the power use
     // -----------------------
