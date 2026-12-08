@@ -382,7 +382,7 @@ constexpr float inductance_measurement_stdev = current_diff_measurement_stdev * 
 constexpr float hysteresis_stdev = 16 * current_measurement_stdev * inductance_measurement_stdev * hysteresis_conversion;
 
 // The noise of our applied voltage is a few units from the maximum we can use.
-constexpr float voltage_output_stdev = 4.f * nominal_vcc_voltage * half_pwm_base_inverse;
+constexpr float voltage_output_stdev = 2.f * nominal_vcc_voltage * half_pwm_base_inverse;
 
 constexpr float voltage_output_stdev_inverse = 1.0f / voltage_output_stdev;
 
@@ -493,9 +493,9 @@ const hex_mini_drive::ControlParameters default_control_parameters = {
     .power_draw_ki = std::pow(2, -10),
 
     // Rotor control gains.
-    .angle_from_emf_ki = std::pow(2, -4),
+    .angle_from_emf_ki = std::pow(2, -5),
     // Gain for the angular speed, it should be much lower than the angle gain to average out the noise.
-    .loop_fast_ki = std::pow(2, -3),
+    .loop_fast_ki = std::pow(2, -4),
     .loop_slow_ki = std::pow(2, -6),
     // Gain for angle adjustments from hall sensors.
     .angle_from_hall_ki = std::pow(2, -4),
@@ -506,13 +506,13 @@ const hex_mini_drive::ControlParameters default_control_parameters = {
     .emf_min_angular_speed = 25.f * angle_base / static_cast<float>(pwm_cycles_per_second),
     .emf_uncertainty_threshold = 256,
 
-    .torque_control_ki = 0.1f * amps_per_current_units,
+    .torque_control_ki = 1.0f * amps_per_current_units,
     .torque_control_kff = 0.1f,
 
     .battery_power_control_ki = 4.0f,
     .battery_power_control_kff = 0.1f,
 
-    .speed_control_ki = 1.0f * angle_base_inverse,
+    .speed_control_ki = 5.0f * angle_base_inverse,
     .speed_control_kff = 0.1f,
 
 
@@ -521,8 +521,8 @@ const hex_mini_drive::ControlParameters default_control_parameters = {
     .seek_kp = 1.0f,
     .seek_kd = 0.0f,
 
-    .emf_speed_constant_ki = std::pow(2, -8),
-    .emf_angle_suspected_threshold = square(0.05f * radians_to_angle_units),
+    .emf_speed_constant_ki = std::pow(2, -7),
+    .emf_angle_suspected_threshold = square(quarter_circle / 3),
     .emf_speed_constant_confirmed_threshold = 1.0f,
 
 };

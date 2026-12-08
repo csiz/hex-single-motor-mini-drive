@@ -287,19 +287,6 @@ definitions:
         type: float32
         doc: Error in y voltage.
 
-      x_error_filter_1:
-        type: float32
-        doc: State variable 1 for the x error filter.
-      x_error_filter_2:
-        type: float32
-        doc: State variable 2 for the x error filter.
-      y_error_filter_1:
-        type: float32
-        doc: State variable 1 for the y error filter.
-      y_error_filter_2:
-        type: float32
-        doc: State variable 2 for the y error filter.
-
       rotations:
         type: int32
         doc: Integrated number of EMF deduced rotor angle rotations since startup.
@@ -332,9 +319,9 @@ definitions:
           as well. We can rotate the EMF voltage vector fully to the beta direction and get 
           closer to the actual EMF voltage magnitude.
 
-      emf_magnitude_variance:
+      emf_voltage_variance:
         type: float32
-        doc: Variance of the EMF magnitude error, we can use it to determine when EMF is detected.
+        doc: Variance of the EMF voltage error, we can use it to determine when EMF is detected.
 
       emf_voltage_angular_speed:
         type: float32
@@ -445,9 +432,12 @@ definitions:
         type: int32
         doc: Current angle of the driving PWM signal applied to the motor.
 
-      quadrature_current:
+      target_current:
         type: float32
         doc: Current driving the motor in closed loop control.
+      target_angle_offset:
+        type: int32
+        doc: Target drive angle for the closed loop; target angle is relative to rotor angle.
 
       current_magnitude:
         type: float32

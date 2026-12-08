@@ -77,7 +77,7 @@ export function parse_readout(bare_readout, previous_readout) {
   const emf_voltage_angle = angle_units_to_radians(bare_readout.emf_voltage_angle);
   
   const emf_voltage_magnitude = bare_readout.emf_voltage_magnitude / VOLTAGE_UNITS_PER_VOLT;
-  const emf_magnitude_stdev = Math.sqrt(bare_readout.emf_magnitude_variance) / VOLTAGE_UNITS_PER_VOLT;
+  const emf_magnitude_stdev = Math.sqrt(bare_readout.emf_voltage_variance) / VOLTAGE_UNITS_PER_VOLT;
   const emf_voltage_angular_speed = speed_units_to_rotations_per_millisecond(bare_readout.emf_voltage_angular_speed);
   const emf_angle_stdev = angle_units_to_radians(Math.sqrt(bare_readout.emf_angle_variance));
 
@@ -113,7 +113,7 @@ export function parse_readout(bare_readout, previous_readout) {
   const saliency_angle = angle_units_to_radians(bare_readout.saliency_angle);
   const hysteresis_angle = angle_units_to_radians(bare_readout.hysteresis_angle);
 
-  const quadrature_current = bare_readout.quadrature_current / CURRENT_UNITS_PER_AMP;
+  const target_current = bare_readout.target_current / CURRENT_UNITS_PER_AMP;
   const current_magnitude = bare_readout.current_magnitude / CURRENT_UNITS_PER_AMP;
   const current_angle = angle_units_to_radians(bare_readout.current_angle);
   const current_angle_offset = normalize_radians(current_angle - predicted_angle);
@@ -292,7 +292,7 @@ export function parse_readout(bare_readout, previous_readout) {
     x_emf_voltage, y_emf_voltage,
     current_angle, current_angle_offset,
     current_magnitude,
-    quadrature_current,
+    target_current,
     current_angular_speed,
     current_diff_angle,
     current_diff_magnitude,

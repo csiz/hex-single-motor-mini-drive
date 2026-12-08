@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.227.0";
+constexpr char const* VERSION_STRING = "0.229.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -220,14 +220,6 @@ struct Readout {
   float x_voltage_error;
   // Error in y voltage.
   float y_voltage_error;
-  // State variable 1 for the x error filter.
-  float x_error_filter_1;
-  // State variable 2 for the x error filter.
-  float x_error_filter_2;
-  // State variable 1 for the y error filter.
-  float y_error_filter_1;
-  // State variable 2 for the y error filter.
-  float y_error_filter_2;
   // Integrated number of EMF deduced rotor angle rotations since startup.
   int32_t rotations;
   // Best estimate for the rotor magnetic angle.
@@ -245,8 +237,8 @@ struct Readout {
   // as well. We can rotate the EMF voltage vector fully to the beta direction and get 
   // closer to the actual EMF voltage magnitude.
   float emf_voltage_magnitude;
-  // Variance of the EMF magnitude error, we can use it to determine when EMF is detected.
-  float emf_magnitude_variance;
+  // Variance of the EMF voltage error, we can use it to determine when EMF is detected.
+  float emf_voltage_variance;
   // Angular speed of the EMF voltage vector.
   float emf_voltage_angular_speed;
   // Variance of the EMF angle; used to determine if the EMF angle is too noisy to update.
@@ -313,7 +305,9 @@ struct Readout {
   // Current angle of the driving PWM signal applied to the motor.
   int32_t closed_angle;
   // Current driving the motor in closed loop control.
-  float quadrature_current;
+  float target_current;
+  // Target drive angle for the closed loop; target angle is relative to rotor angle.
+  int32_t target_angle_offset;
   // Magnitude of the current vector.
   float current_magnitude;
   // Instantaneous angle of the current vector.
@@ -356,14 +350,6 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 4;
   write_float32(buffer + offset, value.y_voltage_error);;
   offset += 4;
-  write_float32(buffer + offset, value.x_error_filter_1);;
-  offset += 4;
-  write_float32(buffer + offset, value.x_error_filter_2);;
-  offset += 4;
-  write_float32(buffer + offset, value.y_error_filter_1);;
-  offset += 4;
-  write_float32(buffer + offset, value.y_error_filter_2);;
-  offset += 4;
   write_int32(buffer + offset, value.rotations);;
   offset += 4;
   write_int32(buffer + offset, value.angle);;
@@ -378,7 +364,7 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 4;
   write_float32(buffer + offset, value.emf_voltage_magnitude);;
   offset += 4;
-  write_float32(buffer + offset, value.emf_magnitude_variance);;
+  write_float32(buffer + offset, value.emf_voltage_variance);;
   offset += 4;
   write_float32(buffer + offset, value.emf_voltage_angular_speed);;
   offset += 4;
@@ -438,7 +424,9 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 4;
   write_int32(buffer + offset, value.closed_angle);;
   offset += 4;
-  write_float32(buffer + offset, value.quadrature_current);;
+  write_float32(buffer + offset, value.target_current);;
+  offset += 4;
+  write_int32(buffer + offset, value.target_angle_offset);;
   offset += 4;
   write_float32(buffer + offset, value.current_magnitude);;
   offset += 4;
@@ -484,14 +472,6 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   offset += 4;
   result.y_voltage_error = read_float32(buffer + offset);
   offset += 4;
-  result.x_error_filter_1 = read_float32(buffer + offset);
-  offset += 4;
-  result.x_error_filter_2 = read_float32(buffer + offset);
-  offset += 4;
-  result.y_error_filter_1 = read_float32(buffer + offset);
-  offset += 4;
-  result.y_error_filter_2 = read_float32(buffer + offset);
-  offset += 4;
   result.rotations = read_int32(buffer + offset);
   offset += 4;
   result.angle = read_int32(buffer + offset);
@@ -506,7 +486,7 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   offset += 4;
   result.emf_voltage_magnitude = read_float32(buffer + offset);
   offset += 4;
-  result.emf_magnitude_variance = read_float32(buffer + offset);
+  result.emf_voltage_variance = read_float32(buffer + offset);
   offset += 4;
   result.emf_voltage_angular_speed = read_float32(buffer + offset);
   offset += 4;
@@ -566,7 +546,9 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   offset += 4;
   result.closed_angle = read_int32(buffer + offset);
   offset += 4;
-  result.quadrature_current = read_float32(buffer + offset);
+  result.target_current = read_float32(buffer + offset);
+  offset += 4;
+  result.target_angle_offset = read_int32(buffer + offset);
   offset += 4;
   result.current_magnitude = read_float32(buffer + offset);
   offset += 4;
@@ -1588,7 +1570,7 @@ constexpr size_t message_size(MessageCode code) {
     case MessageCode::NULL_MESSAGE_CODE: return 2;
     case MessageCode::GET_VERSION: return 2;
     case MessageCode::VERSION: return 66;
-    case MessageCode::READOUT: return 218;
+    case MessageCode::READOUT: return 206;
     case MessageCode::INFO: return 18;
     case MessageCode::STREAM_READOUTS: return 6;
     case MessageCode::GET_READOUTS_SNAPSHOT: return 6;
@@ -1641,9 +1623,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::READOUT: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::READOUT));
-      if (max_size < 2 + 216) return 0;
+      if (max_size < 2 + 204) return 0;
       write_Readout(buffer + 2, std::get<Readout>(message.message_data));
-      return 218;
+      return 206;
     }
     case MessageCode::INFO: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::INFO));
@@ -1815,7 +1797,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::READOUT: {
-      if (size != 2 + 216) return false;
+      if (size != 2 + 204) return false;
       message.message_data = read_Readout(buffer + 2);
       return true;
     }
