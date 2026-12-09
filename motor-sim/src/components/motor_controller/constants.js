@@ -71,10 +71,9 @@ export function rotations_per_millisecond_to_speed_units(speed){
   return angle_base * speed / cycles_per_millisecond;
 }
 
-export function rotations_per_millisecond_squared_to_acceleration_units(acceleration){
-  return rotations_per_millisecond_to_speed_units(acceleration / cycles_per_millisecond);
+export function rotations_per_millisecond_to_radians_per_cycle(speed){
+  return angle_units_to_radians(rotations_per_millisecond_to_speed_units(speed));
 }
-
 
 
 // Bit handling constants

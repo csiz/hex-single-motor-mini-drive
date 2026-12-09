@@ -125,3 +125,15 @@ export function abc_transform(d, q, angle){
     Math.cos(angle + 2 * Math.PI / 3) * d - Math.sin(angle + 2 * Math.PI / 3) * q,
   ];
 }
+
+export function rotate(x, y, cos_a, sin_a) {
+  return [x * cos_a - y * sin_a, x * sin_a + y * cos_a];
+}
+
+export function rotator(angle){
+  const cos_a = Math.cos(angle);
+  const sin_a = Math.sin(angle);
+  return function(x, y) {
+    return [x * cos_a - y * sin_a, x * sin_a + y * cos_a];
+  }
+}

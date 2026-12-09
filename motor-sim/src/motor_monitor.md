@@ -1327,6 +1327,76 @@ const plot_gradients = plot_lines({
   curve,
 });
 
+const plot_rotating_with_p1_probe_angle = plot_lines({
+  subtitle: "Rotating Frame (+1 omega_probe)",
+  description: "D and Q axis voltages.",
+  width: 1200, height: 400,
+  x: "time",
+  x_label: "Time (ms)",
+  y_label: "Voltage",
+  channels: [
+    {y: "p1_probe_d_voltage", label: "D Voltage", color: colors_categories[0]},
+    {y: "p1_probe_q_voltage", label: "Q Voltage", color: colors_categories[1]},
+    {y: "p1_probe_d_current", label: "D Current", color: colors_categories[2]},
+    {y: "p1_probe_q_current", label: "Q Current", color: colors_categories[3]},
+    {y: "p1_probe_d_current_diff", label: "D Current Diff", color: colors_categories[4]},
+    {y: "p1_probe_q_current_diff", label: "Q Current Diff", color: colors_categories[5]},
+    {y: "p1_probe_d_resistive_voltage", label: "D Resistive Voltage", color: colors_categories[6]},
+    {y: "p1_probe_q_resistive_voltage", label: "Q Resistive Voltage", color: colors_categories[7]},
+    {y: "p1_probe_d_expected_resistive_voltage", label: "D Expected Resistive", color: colors_categories[10]},
+    {y: "p1_probe_q_expected_resistive_voltage", label: "Q Expected Resistive", color: colors_categories[11]},
+    {y: "p1_probe_d_inductance_voltage", label: "D Inductance Voltage", color: colors_categories[8]},
+    {y: "p1_probe_q_inductance_voltage", label: "Q Inductance Voltage", color: colors_categories[9]},
+    {y: "p1_probe_d_expected_inductance_voltage", label: "D Expected Inductance", color: colors_categories[12]},
+    {y: "p1_probe_q_expected_inductance_voltage", label: "Q Expected Inductance", color: colors_categories[13]},
+  ],
+  curve,
+});
+
+const plot_rotating_with_n1_probe_angle = plot_lines({
+  subtitle: "Rotating Frame (-1 omega_probe)",
+  description: "D and Q axis voltages.",
+  width: 1200, height: 400,
+  x: "time",
+  x_label: "Time (ms)",
+  y_label: "Voltage",
+  channels: [
+    {y: "n1_probe_d_voltage", label: "D Voltage", color: colors_categories[0]},
+    {y: "n1_probe_q_voltage", label: "Q Voltage", color: colors_categories[1]},
+    {y: "n1_probe_d_current", label: "D Current", color: colors_categories[2]},
+    {y: "n1_probe_q_current", label: "Q Current", color: colors_categories[3]},
+    {y: "n1_probe_d_current_diff", label: "D Current Diff", color: colors_categories[4]},
+    {y: "n1_probe_q_current_diff", label: "Q Current Diff", color: colors_categories[5]},
+    {y: "n1_probe_d_inductance_saliency_voltage", label: "D Inductance Saliency Voltage", color: colors_categories[5]},
+    {y: "n1_probe_q_inductance_saliency_voltage", label: "Q Inductance Saliency Voltage", color: colors_categories[6]},
+    {y: "n1_probe_d_expected_saliency_voltage", label: "D Expected Saliency", color: colors_categories[7]},
+    {y: "n1_probe_q_expected_saliency_voltage", label: "Q Expected Saliency", color: colors_categories[8]},
+  ],
+  curve,
+});
+
+const plot_rotating_with_p2_probe_angle = plot_lines({
+  subtitle: "Rotating Frame (+2 omega_probe)",
+  description: "D and Q axis voltages.",
+  width: 1200, height: 400,
+  x: "time",
+  x_label: "Time (ms)",
+  y_label: "Voltage",
+  channels: [
+    {y: "p2_probe_d_voltage", label: "D Voltage", color: colors_categories[0]},
+    {y: "p2_probe_q_voltage", label: "Q Voltage", color: colors_categories[1]},
+    {y: "p2_probe_d_current", label: "D Current", color: colors_categories[2]},
+    {y: "p2_probe_q_current", label: "Q Current", color: colors_categories[3]},
+    {y: "p2_probe_d_current_diff", label: "D Current Diff", color: colors_categories[4]},
+    {y: "p2_probe_q_current_diff", label: "Q Current Diff", color: colors_categories[5]},
+    {y: "p2_probe_d_hysteresis_voltage", label: "D Hysteresis Voltage", color: colors_categories[6]},
+    {y: "p2_probe_q_hysteresis_voltage", label: "Q Hysteresis Voltage", color: colors_categories[7]},
+    {y: "p2_probe_d_expected_hysteresis", label: "D Expected Hysteresis", color: colors_categories[8]},
+    {y: "p2_probe_q_expected_hysteresis", label: "Q Expected Hysteresis", color: colors_categories[9]},
+  ],
+  curve,
+});
+
 const monitoring_plots = {
   plot_power,
   plot_runtime_stats,
@@ -1348,6 +1418,9 @@ const monitoring_plots = {
   plot_angles_calibration,
   plot_motor_values,
   plot_gradients,
+  plot_rotating_with_p1_probe_angle,
+  plot_rotating_with_n1_probe_angle,
+  plot_rotating_with_p2_probe_angle,
 };
 
 autosave_inputs(monitoring_plots);

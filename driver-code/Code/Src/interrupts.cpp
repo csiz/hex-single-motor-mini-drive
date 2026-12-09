@@ -261,7 +261,7 @@ void ADC1_2_IRQHandler(void){
     const auto [current_diff_angle, current_diff_magnitude] = get_cordic();
 
     const int32_t predicted_saliency_angle = readout.saliency_angle + 2 * angle_traversed;
-    const int32_t saliency_angle_thing = predicted_saliency_angle - readout.drive_voltage_angle;
+    const int32_t saliency_angle_thing = predicted_saliency_angle - readout.drive_voltage_angle - static_cast<int32_t>(1.5f * readout.open_speed);
     const float sin_saliency = get_sin(saliency_angle_thing);
     const float cos_saliency = get_cos(saliency_angle_thing);
 
@@ -280,7 +280,7 @@ void ADC1_2_IRQHandler(void){
 
     // Hysteresis is the cross product between current and inductance vectors, which simplifies to the sum of angles.
     const int32_t predicted_hysteresis_angle = readout.hysteresis_angle + angle_traversed;
-    const int32_t hysteresis_angle_thing = -(predicted_hysteresis_angle - 2 * readout.drive_voltage_angle + 3 * static_cast<int32_t>(readout.open_speed));
+    const int32_t hysteresis_angle_thing = -(predicted_hysteresis_angle - 2 * readout.drive_voltage_angle + static_cast<int32_t>(3.0f * readout.open_speed));
     const float sin_hysteresis_loss = get_sin(hysteresis_angle_thing);
     const float cos_hysteresis_loss = get_cos(hysteresis_angle_thing);
 
@@ -653,7 +653,7 @@ void ADC1_2_IRQHandler(void){
     readout.open_angle += static_cast<int32_t>(readout.open_speed);
 
     // Copy the commanded PWM value from the drive command to our readout state.
-    readout.open_pwm = emf_fix ? 0 : clip_to(0, readout.live_max_pwm, drive_state.open_pwm);
+    readout.open_pwm = clip_to(0, readout.live_max_pwm, drive_state.open_pwm);
 
     // Drive in closed loop control relative to the rotor angle and targetting a max torque and speed.
 
