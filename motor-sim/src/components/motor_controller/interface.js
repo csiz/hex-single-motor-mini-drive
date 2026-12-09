@@ -99,6 +99,7 @@ export function parse_readout(bare_readout, previous_readout) {
 
   const open_angle = angle_units_to_radians(bare_readout.open_angle);
   const open_pwm = bare_readout.open_pwm;
+  const open_speed = speed_units_to_rotations_per_millisecond(bare_readout.open_speed);
   const closed_angle = angle_units_to_radians(bare_readout.closed_angle);
   const closed_pwm = bare_readout.closed_pwm;
   const resistance = bare_readout.resistance;
@@ -122,12 +123,15 @@ export function parse_readout(bare_readout, previous_readout) {
   const x_voltage_error = bare_readout.x_voltage_error / VOLTAGE_UNITS_PER_VOLT;
   const y_voltage_error = bare_readout.y_voltage_error / VOLTAGE_UNITS_PER_VOLT;
 
+  const drive_voltage_magnitude = bare_readout.drive_voltage_magnitude / VOLTAGE_UNITS_PER_VOLT;
+  const drive_voltage_angle = angle_units_to_radians(bare_readout.drive_voltage_angle);
+  const drive_voltage_angle_offset = normalize_radians(drive_voltage_angle - predicted_angle);
+  const drive_voltage_speed = speed_units_to_rotations_per_millisecond(bare_readout.drive_voltage_speed);
+  
   // Additional computations
   // -----------------------
   
-  const drive_voltage_angle = Math.atan2(y_drive_voltage, x_drive_voltage);
-  const drive_voltage_angle_offset = normalize_radians(drive_voltage_angle - predicted_angle);
-  const drive_voltage_magnitude = Math.sqrt(square(x_drive_voltage) + square(y_drive_voltage));
+
   const current_diff_angle = Math.atan2(y_current_diff, x_current_diff);
   const current_diff_magnitude = Math.sqrt(square(x_current_diff) + square(y_current_diff));
 
@@ -277,6 +281,7 @@ export function parse_readout(bare_readout, previous_readout) {
     x_drive_voltage, y_drive_voltage,
     drive_voltage_angle, drive_voltage_angle_offset,
     drive_voltage_magnitude,
+    drive_voltage_speed,
     angle,
     predicted_angle,
     angle_adjustment,
@@ -309,6 +314,7 @@ export function parse_readout(bare_readout, previous_readout) {
     emf_angle_fix,
     emf_fix,
     open_angle,
+    open_speed,
     open_pwm,
     closed_angle,
     closed_pwm,

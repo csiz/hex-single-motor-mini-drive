@@ -425,6 +425,9 @@ definitions:
       open_angle:
         type: int32
         doc: Angle of open loop driving.
+      open_speed:
+        type: float32
+        doc: Speed of open loop driving.
       closed_pwm:
         type: float32
         doc: Current active PWM value applied to the motor.
@@ -450,6 +453,17 @@ definitions:
       current_angular_speed:
         type: float32
         doc: Angular speed of the current vector.
+
+      drive_voltage_magnitude:
+        type: float32
+        doc: Magnitude of the drive vector.
+      drive_voltage_angle:
+        type: int32
+        doc: Angle of the drive vector.
+      drive_voltage_speed:
+        type: float32
+        doc: Angular speed of the drive vector.
+      
       
         
   StreamReadouts:

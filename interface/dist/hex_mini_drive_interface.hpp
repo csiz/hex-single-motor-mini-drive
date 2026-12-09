@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.229.0";
+constexpr char const* VERSION_STRING = "0.231.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -300,6 +300,8 @@ struct Readout {
   int32_t open_pwm;
   // Angle of open loop driving.
   int32_t open_angle;
+  // Speed of open loop driving.
+  float open_speed;
   // Current active PWM value applied to the motor.
   float closed_pwm;
   // Current angle of the driving PWM signal applied to the motor.
@@ -314,6 +316,12 @@ struct Readout {
   int32_t current_angle;
   // Angular speed of the current vector.
   float current_angular_speed;
+  // Magnitude of the drive vector.
+  float drive_voltage_magnitude;
+  // Angle of the drive vector.
+  int32_t drive_voltage_angle;
+  // Angular speed of the drive vector.
+  float drive_voltage_speed;
 };
 
 static inline void write_Readout(uint8_t * buffer, Readout const& value) {
@@ -420,6 +428,8 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 4;
   write_int32(buffer + offset, value.open_angle);;
   offset += 4;
+  write_float32(buffer + offset, value.open_speed);;
+  offset += 4;
   write_float32(buffer + offset, value.closed_pwm);;
   offset += 4;
   write_int32(buffer + offset, value.closed_angle);;
@@ -433,6 +443,12 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   write_int32(buffer + offset, value.current_angle);;
   offset += 4;
   write_float32(buffer + offset, value.current_angular_speed);;
+  offset += 4;
+  write_float32(buffer + offset, value.drive_voltage_magnitude);;
+  offset += 4;
+  write_int32(buffer + offset, value.drive_voltage_angle);;
+  offset += 4;
+  write_float32(buffer + offset, value.drive_voltage_speed);;
   offset += 4;
 }
 static inline Readout read_Readout(uint8_t const* buffer) {
@@ -542,6 +558,8 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   offset += 4;
   result.open_angle = read_int32(buffer + offset);
   offset += 4;
+  result.open_speed = read_float32(buffer + offset);
+  offset += 4;
   result.closed_pwm = read_float32(buffer + offset);
   offset += 4;
   result.closed_angle = read_int32(buffer + offset);
@@ -555,6 +573,12 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   result.current_angle = read_int32(buffer + offset);
   offset += 4;
   result.current_angular_speed = read_float32(buffer + offset);
+  offset += 4;
+  result.drive_voltage_magnitude = read_float32(buffer + offset);
+  offset += 4;
+  result.drive_voltage_angle = read_int32(buffer + offset);
+  offset += 4;
+  result.drive_voltage_speed = read_float32(buffer + offset);
   offset += 4;
   return result;
 }
@@ -1570,7 +1594,7 @@ constexpr size_t message_size(MessageCode code) {
     case MessageCode::NULL_MESSAGE_CODE: return 2;
     case MessageCode::GET_VERSION: return 2;
     case MessageCode::VERSION: return 66;
-    case MessageCode::READOUT: return 206;
+    case MessageCode::READOUT: return 222;
     case MessageCode::INFO: return 18;
     case MessageCode::STREAM_READOUTS: return 6;
     case MessageCode::GET_READOUTS_SNAPSHOT: return 6;
@@ -1623,9 +1647,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::READOUT: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::READOUT));
-      if (max_size < 2 + 204) return 0;
+      if (max_size < 2 + 220) return 0;
       write_Readout(buffer + 2, std::get<Readout>(message.message_data));
-      return 206;
+      return 222;
     }
     case MessageCode::INFO: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::INFO));
@@ -1797,7 +1821,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::READOUT: {
-      if (size != 2 + 204) return false;
+      if (size != 2 + 220) return false;
       message.message_data = read_Readout(buffer + 2);
       return true;
     }

@@ -1057,6 +1057,8 @@ const plot_speed = plot_lines({
   x_label: "Time (ms)",
   y_label: "Angular Speed (rotations/ms)",
   channels: [
+    {y: "drive_voltage_speed", label: "Drive Voltage Speed", color: colors_categories[2]},
+    {y: "open_speed", label: "Open Speed", color: d3.color(colors_categories[2]).brighter(1)},
     {y: "angular_speed", label: "Magnet Angular Speed", color: colors.angular_speed},
     {y: "current_angular_speed", label: "Current Angular Speed", color: colors_categories[4]},
     {y: "emf_voltage_angular_speed", label: "EMF Voltage Angular Speed", color: colors.voltage_angle},
