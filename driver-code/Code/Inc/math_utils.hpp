@@ -138,3 +138,10 @@ static inline std::tuple<float, float> rotate(float const& x, float const& y, fl
         x * sin_angle + y * cos_angle
     };
 }
+
+static inline std::tuple<float, float> counter_rotate(float const& x, float const& y, float const& cos_angle, float const& sin_angle){
+    return {
+        x * cos_angle + y * sin_angle,
+        -x * sin_angle + y * cos_angle
+    };
+}

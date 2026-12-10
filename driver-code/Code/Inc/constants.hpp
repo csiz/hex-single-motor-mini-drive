@@ -50,6 +50,10 @@ constexpr float max_rpm = max_frequency * 60.f / rotor_revolutions_per_electric;
 // Maximum angular speed we can achieve in our angle units per PWM cycle.
 constexpr float max_angular_speed = angle_base * max_frequency / static_cast<float>(pwm_cycles_per_second);
 
+constexpr float nominal_calibration_speed = max_angular_speed / 4;
+
+constexpr float nominal_calibration_speed_inverse = 1.f / nominal_calibration_speed;
+
 // Inverse of the maximum angular speed so we can convert to floating point values without doing a division.
 constexpr float max_angular_speed_inverse = 1.f / max_angular_speed;
 
