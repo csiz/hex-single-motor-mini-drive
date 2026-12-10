@@ -119,7 +119,6 @@ export function parse_readout(bare_readout, previous_readout) {
   const current_magnitude = bare_readout.current_magnitude / CURRENT_UNITS_PER_AMP;
   const current_angle = angle_units_to_radians(bare_readout.current_angle);
   const current_angle_offset = normalize_radians(current_angle - predicted_angle);
-  const current_angular_speed = speed_units_to_rotations_per_millisecond(bare_readout.current_angular_speed);
 
   const x_voltage_error = bare_readout.x_voltage_error / VOLTAGE_UNITS_PER_VOLT;
   const y_voltage_error = bare_readout.y_voltage_error / VOLTAGE_UNITS_PER_VOLT;
@@ -127,8 +126,7 @@ export function parse_readout(bare_readout, previous_readout) {
   const drive_voltage_magnitude = bare_readout.drive_voltage_magnitude / VOLTAGE_UNITS_PER_VOLT;
   const drive_voltage_angle = angle_units_to_radians(bare_readout.drive_voltage_angle);
   const drive_voltage_angle_offset = normalize_radians(drive_voltage_angle - predicted_angle);
-  const drive_voltage_speed = speed_units_to_rotations_per_millisecond(bare_readout.drive_voltage_speed);
-  
+
   // Additional computations
   // -----------------------
   
@@ -392,7 +390,6 @@ export function parse_readout(bare_readout, previous_readout) {
     x_drive_voltage, y_drive_voltage,
     drive_voltage_angle, drive_voltage_angle_offset,
     drive_voltage_magnitude,
-    drive_voltage_speed,
     angle,
     predicted_angle,
     angle_adjustment,
@@ -409,7 +406,6 @@ export function parse_readout(bare_readout, previous_readout) {
     current_angle, current_angle_offset,
     current_magnitude,
     target_current,
-    current_angular_speed,
     current_diff_angle,
     current_diff_magnitude,
     live_max_pwm,

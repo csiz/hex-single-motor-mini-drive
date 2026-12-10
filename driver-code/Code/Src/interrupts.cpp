@@ -208,8 +208,6 @@ void ADC1_2_IRQHandler(void){
     // Get the common mode current. It should be 0 in theory, but of course it is not in practice...
     readout.zero_current = (std::get<0>(currents) + std::get<1>(currents) + std::get<2>(currents)) * one_third;
 
-    const int32_t old_current_angle = readout.current_angle;
-    
     // Calculate the angle at which the current is running on the motor coils, averaged the same way as we do for emf.
     std::tie(readout.current_angle, readout.current_magnitude) = get_cordic();
 
@@ -246,12 +244,6 @@ void ADC1_2_IRQHandler(void){
     readout.target_current = ewma(
         readout.target_current,
         readout.current_magnitude * cos_target,
-        control_parameters.loop_slow_ki
-    );
-
-    readout.current_angular_speed = ewma(
-        readout.current_angular_speed,
-        current_detected * (readout.current_angle - old_current_angle),
         control_parameters.loop_slow_ki
     );
 
@@ -486,8 +478,8 @@ void ADC1_2_IRQHandler(void){
     // Note we don't scale the angle updates by the variable learning_rate_multiplier.
     
     readout.resistance_excited = enable_learning & current_detected;
-    readout.resistance_sensitivity = square_current + calibration_parameters.current_variance;
-    const float resistance_scaling = readout.resistance_excited / readout.resistance_sensitivity;
+    const float resistance_sensitivity = square_current + calibration_parameters.current_variance;
+    const float resistance_scaling = readout.resistance_excited / resistance_sensitivity;
 
     readout.resistance_gradient = ewma(
     readout.resistance_gradient,
@@ -500,8 +492,8 @@ void ADC1_2_IRQHandler(void){
     readout.resistance -= readout.resistance_gradient * learning_rate * calibration_parameters.resistance_ki;
 
     readout.inductance_excited = enable_learning & (square_inductance > calibration_parameters.inductance_variance);
-    readout.inductance_sensitivity = square_inductance + calibration_parameters.inductance_variance;
-    const float inductance_scaling = readout.inductance_excited / readout.inductance_sensitivity;
+    const float inductance_sensitivity = square_inductance + calibration_parameters.inductance_variance;
+    const float inductance_scaling = readout.inductance_excited / inductance_sensitivity;
 
     readout.inductance_gradient = ewma(
         readout.inductance_gradient,
@@ -535,8 +527,8 @@ void ADC1_2_IRQHandler(void){
     // but I do not know how to combine the calibration terms to extract a meaningful value from them in that case.
 
     readout.hysteresis_excited = enable_learning & (square_hysteresis > calibration_parameters.hysteresis_variance);
-    readout.hysteresis_sensitivity = square_hysteresis + calibration_parameters.hysteresis_variance;
-    const float hysteresis_scaling = readout.hysteresis_excited / readout.hysteresis_sensitivity;
+    const float hysteresis_sensitivity = square_hysteresis + calibration_parameters.hysteresis_variance;
+    const float hysteresis_scaling = readout.hysteresis_excited / hysteresis_sensitivity;
 
     // And gradients for micro rotor vibrations.
     readout.hysteresis_loss_gradient = ewma(
