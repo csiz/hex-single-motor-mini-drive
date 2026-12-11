@@ -135,7 +135,7 @@ definitions:
   HISTORY_SIZE:
     doc: Number of contiguous readouts to store in the history buffer for a snapshot.
     type: uint32
-    const: 72
+    const: 96
 
   MAX_MESSAGE_SIZE:
     doc: Maximum size of a message in bytes; used to allocate buffers for the messages.
@@ -261,13 +261,6 @@ definitions:
         type: float32
         doc: Best estimate for the rotor magnetic angular speed.
 
-      x_drive_voltage:
-        type: float32
-        doc: The PWM voltage on the x axis.
-      y_drive_voltage:
-        type: float32
-        doc: The PWM voltage for the y axis.
-
       x_current:
         type: float32
         doc: Current on the x axis.
@@ -277,58 +270,6 @@ definitions:
       zero_current:
         type: float32
         doc: The current common mode in the DQ0 transform.
-
-      x_current_diff:
-        type: float32
-        doc: Difference in x current compared to the previous readout.
-      y_current_diff:
-        type: float32
-        doc: Difference in y current compared to the previous readout.
-      
-      x_voltage_error:
-        type: float32
-        doc: Error in x voltage.
-      y_voltage_error:
-        type: float32
-        doc: Error in y voltage.
-
-      emf_voltage_angle:
-        type: int32
-        doc: Angle of the EMF voltage vector.
-      emf_voltage_magnitude:
-        type: float32
-        doc: |
-          EMF voltage magnitude. The EMF is always along the beta direction, but we can have 
-          errors in the measurements and the rotor position and thus we see alpha component 
-          as well. We can rotate the EMF voltage vector fully to the beta direction and get 
-          closer to the actual EMF voltage magnitude.
-      emf_voltage_variance:
-        type: float32
-        doc: Variance of the EMF voltage error, we can use it to determine when EMF is detected.
-      emf_voltage_speed:
-        type: float32
-        doc: Angular speed of the EMF voltage vector.
-      emf_angle_variance:
-        type: float32
-        doc: Variance of the EMF angle; used to determine if the EMF angle is too noisy to update.
-      emf_stable_magnitude:
-        type: float32
-        doc: A slower varying estimate of the EMF voltage magnitude.
-      emf_speed_constant:
-        type: float32
-        doc: |
-          Instantaneous emf speed constant; ratio of EMF voltage magnitude to emf angular speed; 
-          gives an estimate of the motor's back-EMF constant in the interrupt control loop.
-          We use this faster estimate to deduce the real rotor angular speed because it looks
-          like it depends much more reliably on the EMF magnitude rather than the EMF angle
-          estimation. Because the EMF response is quite noisy around motor parameter shifts
-          the EMF angle is often distorted by a noise of comparable magnitude to the EMF signal.
-          When differentiated, this noise often oscillates to negative values, while the emf
-          magnitude changes much more slowly despite being optimized with the same learning rate.
-      emf_speed_constant_variance:
-        type: float32
-        doc: Variance of the instantaneous emf speed constant; used to determine if the estimate is reliable.
-
 
       drive_voltage_excited:
         type: uint8
@@ -342,37 +283,6 @@ definitions:
       hysteresis_excited:
         type: uint8
         doc: Whether hysteresis was excited.
-
-      resistance:
-        type: float32
-        doc: Measured phase resistance.
-      resistance_gradient:
-        type: float32
-        doc: Gradient of resistance.     
-      inductance:
-        type: float32
-        doc: Measured inductance value for each phase.
-      inductance_gradient:
-        type: float32
-        doc: Gradient of inductance.
-      inductance_saliency:
-        type: float32
-        doc: Measured inductance saliency bias.
-      inductance_saliency_gradient:
-        type: float32
-        doc: Gradient of inductance saliency.
-      saliency_angle:
-        type: int32
-        doc: Saliency angle for the inductance saliency effect.
-      hysteresis_loss:
-        type: float32
-        doc: Iron loss coefficient.
-      hysteresis_loss_gradient:
-        type: float32
-        doc: Gradient of iron loss.
-      hysteresis_angle:
-        type: int32
-        doc: Angle for the iron loss effect.
 
       live_max_pwm:
         type: float32
@@ -393,19 +303,12 @@ definitions:
       open_speed:
         type: float32
         doc: Speed of open loop driving.
-      closed_pwm:
+      static_pwm:
         type: float32
-        doc: Current active PWM value applied to the motor.
-      closed_angle:
+        doc: Current active PWM value applied to the coils at a fixed angle.
+      static_angle:
         type: int32
-        doc: Current angle of the driving PWM signal applied to the motor.
-
-      target_current:
-        type: float32
-        doc: Current driving the motor in closed loop control.
-      target_angle_offset:
-        type: int32
-        doc: Target drive angle for the closed loop; target angle is relative to rotor angle.
+        doc: Current angle of the static driving signal.
 
       current_magnitude:
         type: float32
@@ -413,13 +316,27 @@ definitions:
       current_angle:
         type: int32
         doc: Instantaneous angle of the current vector.
-      drive_voltage_magnitude:
+
+      static_d_current:
         type: float32
-        doc: Instantaneous magnitude of the drive vector.
-      drive_voltage_angle:
-        type: int32
-        doc: Instantaneous angle of the drive vector.
+        doc: Static D current; stationary current with respect to static_angle.
+      static_q_current:
+        type: float32
+        doc: Static Q current; stationary current with respect to static_angle.
       
+      emf_current_magnitude:
+        type: float32
+        doc: Best tracking estimate of the current induced by the EMF voltage.
+      emf_current_angle:
+        type: int32
+        doc: Angle of the current vector inducted by the EMF.
+      emf_speed:
+        type: float32
+        doc: Angular speed of the EMF voltage vector.
+      emf_angle_variance:
+        type: float32
+        doc: Variance of the EMF angle; used to determine if the EMF angle is too noisy to update.
+
       p1_open_d_current:
         type: float32
         doc: Open loop D current rotating with open loop drive.
@@ -450,16 +367,27 @@ definitions:
       p3_open_q_current:
         type: float32
         doc: Open loop Q current rotating at three times the speed of open loop drive.
-      special_angle:
-        type: int32
-        doc: Special angle for tracking 3-2/7 open loop drive speed.
-      special_open_d_current:
-        type: float32
-        doc: Open loop D current rotating at four times the speed of open loop drive.
-      special_open_q_current:
-        type: float32
-        doc: Open loop Q current rotating at four times the speed of open loop drive.
 
+      mechanical_angle:
+        type: int32
+        doc: Special angle for tracking the mechanical angle of the rotor.
+      p3_open_half_mech_d_current:
+        type: float32
+        doc: Open loop D current at +3 drive speed - 0.5 mechanical speed.
+      p3_open_half_mech_q_current:
+        type: float32
+        doc: Open loop Q current at +3 drive speed - 0.5 mechanical speed.
+
+      n1_open_half_mech_d_current:
+        type: float32
+        doc: Open loop D current at -1 drive speed + 0.5 mechanical speed.
+      n1_open_half_mech_q_current:
+        type: float32
+        doc: Open loop Q current at -1 drive speed + 0.5 mechanical speed.
+
+      residual_variance:
+        type: float32
+        doc: Variance of the residual, unexplained current.
 
   StreamReadouts:
     doc: |
@@ -643,15 +571,16 @@ definitions:
         doc: Time in pwm periods to drive the motor before stopping.
       open_pwm:
         type: float32
-        doc: PWM or current value to use for driving the motor.
+        doc: PWM or current value to use for driving the motor open loop.
       open_speed:
         type: float32
         doc: Open loop rotation speed.
-      closed_current:
+      static_pwm:
         type: float32
-      closed_speed:
-        type: float32
-        doc: Closed loop target rotation speed.
+        doc: Static PWM value.
+      static_angle:
+        type: int32
+        doc: Static angle for the motor.
           
   DriveSchedule:
     doc: Set a series of driver states to be executed by the motor in sequence.

@@ -23,19 +23,9 @@
 // 
 // For our sanity we also want to keep the loop state condensed into as few variables as possible.
 
-static hex_mini_drive::Readout init_readout(
-  hex_mini_drive::Calibration const& calibration
-) {
-  return hex_mini_drive::Readout {
-    .resistance = calibration.resistance,
-    .inductance = calibration.inductance,
-    .inductance_saliency = calibration.inductance_saliency,
-    .hysteresis_loss = calibration.hysteresis_loss,
-  };
-}
 
 // Electrical and position state
-hex_mini_drive::Readout readout = init_readout(get_calibration());
+hex_mini_drive::Readout readout = {};
 
 
 // Additional state
@@ -136,7 +126,7 @@ void ADC1_2_IRQHandler(void){
 
 
     // Precompute the conversion coeffiecient for the motor duties.
-    const float half_pwm_to_vcc = readout.vcc_voltage * half_pwm_base_inverse;
+    // const float half_pwm_to_vcc = readout.vcc_voltage * half_pwm_base_inverse;
 
     // Calculate our outputs on the motor phases. The outputs kick in halfway through the PWM cycle,
     // so we average the previous and current outputs to get the effective output for this cycle.
@@ -148,11 +138,11 @@ void ADC1_2_IRQHandler(void){
     // Calculate the driven phase voltages from our PWM settings and the VCC voltage. We adjust our voltages
     // such that the 0 point corresponds to the voltage at the connection point of the three phases. The
     // motor stator coils are usually connected together by the manufacturer for a star configuration motor.
-    const ThreePhase drive_voltages = {
-        (motor_outputs.u_duty + previous_motor_outputs.u_duty) * half_pwm_to_vcc,
-        (motor_outputs.v_duty + previous_motor_outputs.v_duty) * half_pwm_to_vcc,
-        (motor_outputs.w_duty + previous_motor_outputs.w_duty) * half_pwm_to_vcc
-    };
+    // const ThreePhase drive_voltages = {
+    //     (motor_outputs.u_duty + previous_motor_outputs.u_duty) * half_pwm_to_vcc,
+    //     (motor_outputs.v_duty + previous_motor_outputs.v_duty) * half_pwm_to_vcc,
+    //     (motor_outputs.w_duty + previous_motor_outputs.w_duty) * half_pwm_to_vcc
+    // };
 
     // Store the active motor outputs for the next cycle.
     previous_motor_outputs = motor_outputs;
@@ -167,11 +157,6 @@ void ADC1_2_IRQHandler(void){
     // rotate the frame afterwards using a 2D rotation matrix with just 4 elements.
 
 
-    // And transform the drive voltages too.
-    std::tie(readout.x_drive_voltage, readout.y_drive_voltage) = dq0_transform(drive_voltages);
-
-    set_cordic(readout.x_drive_voltage, readout.y_drive_voltage);
-
     // Cast the angle speed to angle units per pwm cycle.
     const int32_t angle_traversed = readout.rotor_speed;
 
@@ -179,8 +164,6 @@ void ADC1_2_IRQHandler(void){
     // the speed. By our definition the time unit is 1 per cycle; so the angle spanned by 
     // the rotor is exactly the angular speed.
     readout.predicted_angle = readout.angle + angle_traversed;
-
-    std::tie(readout.drive_voltage_angle, readout.drive_voltage_magnitude) = get_cordic();
 
     // Current angle calculation
     // -------------------------
@@ -191,15 +174,8 @@ void ADC1_2_IRQHandler(void){
     // the north pole of the rotor.
 
     // Transform the measured currents into the DQ0 frame at the fixed angle 0.
-    const auto [x_current, y_current] = dq0_transform(currents);
+    std::tie(readout.x_current, readout.y_current) = dq0_transform(currents);
     
-    // Calculate the differential of the currents; this will be the real measurement of our model's prediction.
-    readout.x_current_diff = x_current - readout.x_current;
-    readout.y_current_diff = y_current - readout.y_current;
-
-    readout.x_current = x_current;
-    readout.y_current = y_current;
-
     // Invoke the CORDIC engine to compute atan2 and magnitude using the phase function.
     set_cordic(readout.x_current, readout.y_current);
 
@@ -213,9 +189,6 @@ void ADC1_2_IRQHandler(void){
 
     const float square_current = square(readout.current_magnitude);
     const bool current_detected = square_current > calibration_parameters.current_variance;
-
-    const int32_t current_angle_offset = readout.current_angle - readout.predicted_angle;
-
 
     // Rotating frame observers
     // ------------------------
@@ -241,25 +214,30 @@ void ADC1_2_IRQHandler(void){
     // probing voltage we see a harmonic that is aligned with the rotor angle. I believe
     // this is due to the bias of the rotor magnet that affects the total hysteresis loss.
 
-    const bool open_is_probing = readout.open_speed != 0;
+    const bool open_is_probing = readout.open_pwm != 0;
 
-    // Averaging rate for ewma.
-    const float open_speed_scaling = 1.0f; //open_is_probing ? readout.open_speed * nominal_calibration_speed_inverse : 0.0625f;
-
-    const float resistance_ki = open_speed_scaling * calibration_parameters.resistance_ki;
-    const float inductance_saliency_ki = open_speed_scaling * calibration_parameters.inductance_saliency_ki;
-    const float hysteresis_ki = open_speed_scaling * calibration_parameters.hysteresis_loss_ki;
+    const float resistance_ki = calibration_parameters.resistance_ki;
+    const float inductance_saliency_ki = calibration_parameters.inductance_saliency_ki;
+    const float hysteresis_ki = calibration_parameters.hysteresis_loss_ki;
     const float even_slower_ki = hysteresis_ki * 0.25f;
 
 
     // Our equations seem to be better aligned to the drive voltage angle one and a half steps ahead.
     const int32_t p1_angle = readout.open_angle - static_cast<int32_t>(0.5f * readout.open_speed);
-    // const int32_t n1_angle = -p1_angle;
+    const int32_t n1_angle = -p1_angle;
     const int32_t p2_angle = 2 * p1_angle;
     const int32_t p3_angle = 3 * p1_angle;
     const int32_t n3_angle = -p3_angle;
-    readout.special_angle += static_cast<int32_t>(2.7142857f * readout.open_speed);
+    const int32_t half_mech_angle = 0.5f * readout.mechanical_angle;
+    const int32_t p3_half_mech_angle = p3_angle - half_mech_angle;
+    const int32_t n1_half_mech_angle = n1_angle + half_mech_angle;
 
+    
+    const int32_t predicted_emf_current_angle = readout.emf_current_angle + angle_traversed;
+
+    const float cos_emf = get_cos(predicted_emf_current_angle);
+    const float sin_emf = get_sin(predicted_emf_current_angle);
+    
     const float p1_sin = get_sin(p1_angle);
     const float p1_cos = get_cos(p1_angle);
     const float n1_sin = -p1_sin;
@@ -270,8 +248,12 @@ void ADC1_2_IRQHandler(void){
     const float n3_cos = get_cos(n3_angle);
     const float p3_sin = -n3_sin;
     const float p3_cos = n3_cos;
-    const float special_sin = get_sin(readout.special_angle);
-    const float special_cos = get_cos(readout.special_angle);
+    const float p3_half_mech_sin = get_sin(p3_half_mech_angle);
+    const float p3_half_mech_cos = get_cos(p3_half_mech_angle);
+    const float n1_half_mech_sin = get_sin(n1_half_mech_angle);
+    const float n1_half_mech_cos = get_cos(n1_half_mech_angle);
+
+    // TODO: need to also add the static frame when there's static_pwm.
 
     const auto [p1_open_x_current, p1_open_y_current] = rotate(
         readout.p1_open_d_current,
@@ -308,12 +290,22 @@ void ADC1_2_IRQHandler(void){
         p3_sin
     );
 
-    const auto [special_open_x_current, special_open_y_current] = rotate(
-        readout.special_open_d_current,
-        readout.special_open_q_current,
-        special_cos,
-        special_sin
+    const auto [p3_open_half_mech_x_current, p3_open_half_mech_y_current] = rotate(
+        readout.p3_open_half_mech_d_current,
+        readout.p3_open_half_mech_q_current,
+        p3_half_mech_cos,
+        p3_half_mech_sin
     );
+
+    const auto [n1_half_mech_x_current, n1_half_mech_y_current] = rotate(
+        readout.n1_open_half_mech_d_current,
+        readout.n1_open_half_mech_q_current,
+        n1_half_mech_cos,
+        n1_half_mech_sin
+    );
+
+    const float emf_x_current = cos_emf * readout.emf_current_magnitude;
+    const float emf_y_current = sin_emf * readout.emf_current_magnitude;
 
     const float x_residual = (
         readout.x_current -
@@ -322,7 +314,9 @@ void ADC1_2_IRQHandler(void){
         p2_open_x_current -
         n3_open_x_current -
         p3_open_x_current -
-        special_open_x_current
+        p3_open_half_mech_x_current -
+        n1_half_mech_x_current -
+        emf_x_current
     );
     const float y_residual = (
         readout.y_current -
@@ -331,8 +325,65 @@ void ADC1_2_IRQHandler(void){
         p2_open_y_current -
         n3_open_y_current -
         p3_open_y_current -
-        special_open_y_current
+        p3_open_half_mech_y_current -
+        n1_half_mech_y_current -
+        emf_y_current
     );
+
+    
+    const float new_emf_x_current = emf_x_current + x_residual * control_parameters.loop_slow_ki;
+    const float new_emf_y_current = emf_y_current + y_residual * control_parameters.loop_slow_ki;
+    
+    // Send the emf values to the CORDIC asap.
+    set_cordic(new_emf_x_current, new_emf_y_current);
+
+
+    // Use the worst of the instantaneous variance or the filtered variance to track the worst case variance.
+    readout.residual_variance = ewma(
+        readout.residual_variance,
+        square(x_residual) + square(y_residual),
+        control_parameters.loop_fast_ki
+    );
+
+    // More unrelated calculations intermingled.
+
+    // Average the temperature readings since we are sampling quicker than the manufacturer indicates.
+    // We can't extend the sampling time longer than it is set at the moment (about half the recommendation),
+    // so we have to massage the readings for noise. Temperature varies slowly anyway.
+    temperature_reading = (adc_readings.temp_readout * 0.25f + temperature_reading * 0.75f);
+
+
+    // Get the angle measured from EMF relative to the predicted rotor angle.
+    std::tie(readout.emf_current_angle, readout.emf_current_magnitude) = get_cordic();
+
+    // Check if the EMF angle is relatively stable. This is a proxy for detecting emf because at 0 speed, 0 emf, and
+    // random noise readings for the u, v, w phases we should detect a random emf voltage of very low magnitude. Which
+    // causes the angle to jump wildy and stabilize at about 90degree sqrt(variance).
+    const bool emf_detected = square(readout.emf_current_magnitude) > readout.residual_variance;
+
+    const int32_t emf_angle_error = readout.emf_current_angle - predicted_emf_current_angle;
+    
+    // The variance will be the square of the angle error, it should fluctuate wildly at standstill when the emf vector is near 0.
+    readout.emf_angle_variance = ewma(
+        readout.emf_angle_variance,
+        square(emf_angle_error),
+        control_parameters.loop_fast_ki
+    );
+    
+
+    
+    // We are computing the angle variance after averaging out the x and y components, so the angle error is proportionally smaller too.
+    // Compensate by the square of the adjustment factor to get a scaled variance threshold.
+    const float angle_variance_threshold = square(control_parameters.loop_fast_ki) * control_parameters.emf_angle_suspected_threshold;
+    
+    const bool emf_angle_fix = readout.emf_angle_variance < angle_variance_threshold;
+
+
+    // Declare that we have an EMF fix if our speed is greater than the measurment error.
+    // 
+    // TODO: we need to rethink the emf_fix condition.
+    const bool emf_fix = emf_angle_fix; // square(readout.emf_speed) > readout.emf_angle_variance;
+    
 
     const auto [p1_open_d_current, p1_open_q_current] = counter_rotate(
         x_residual + p1_open_x_current,
@@ -343,12 +394,12 @@ void ADC1_2_IRQHandler(void){
 
     readout.p1_open_d_current = ewma(
         readout.p1_open_d_current,
-        p1_open_d_current,
+        open_is_probing * p1_open_d_current,
         resistance_ki
     );
     readout.p1_open_q_current = ewma(
         readout.p1_open_q_current,
-        p1_open_q_current,
+        open_is_probing * p1_open_q_current,
         resistance_ki
     );
 
@@ -420,196 +471,42 @@ void ADC1_2_IRQHandler(void){
         hysteresis_ki
     );
 
-    const auto [special_open_d_current, special_open_q_current] = counter_rotate(
-        x_residual + special_open_x_current,
-        y_residual + special_open_y_current,
-        special_cos,
-        special_sin
+    const bool mech_effects = open_is_probing & emf_fix;
+
+    const auto [p3_open_half_mech_d_current, p3_open_half_mech_q_current] = counter_rotate(
+        x_residual + p3_open_half_mech_x_current,
+        y_residual + p3_open_half_mech_y_current,
+        p3_half_mech_cos,
+        p3_half_mech_sin
     );
-    readout.special_open_d_current = ewma(
-        readout.special_open_d_current,
-        open_is_probing * special_open_d_current,
+    readout.p3_open_half_mech_d_current = ewma(
+        readout.p3_open_half_mech_d_current,
+        mech_effects * p3_open_half_mech_d_current,
         hysteresis_ki
     );
-    readout.special_open_q_current = ewma(
-        readout.special_open_q_current,
-        open_is_probing * special_open_q_current,
+    readout.p3_open_half_mech_q_current = ewma(
+        readout.p3_open_half_mech_q_current,
+        mech_effects * p3_open_half_mech_q_current,
         hysteresis_ki
     );
 
-
-    // We can't calibrate this one because we have to do it for steady state while also changing the frequency.
-    // Obviously, we can't really get a "steady state" while changing frequency, I mean we can barely call it
-    // steady state at constant frequency. Anyway, there's an effect that makes resistance increase with the
-    // driving speed. The magnitude of the effect is linear with angular speed, so we account for it via
-    // what we call eddy_resistance which acts at the same angle as the current but is proportional to both
-    // speed and current magnitude.
-    // 
-    // TODO: eddy resistance at high frequency
-    // TODO: unrelated but still need doing: dead-time mosfet driving at low PWM
-
-
-    // Using static coordinates
-    // ------------------------
-
-    // Calculate the resistive voltage drop across the coil and MOSFET resistance.
-    const float x_resistive_voltage = readout.x_current * readout.resistance;
-    const float y_resistive_voltage = readout.y_current * readout.resistance;
-
-    // We need the inductance as an angle for saliency calculations.
-    set_cordic(readout.x_current_diff, readout.y_current_diff);
-
-    const int32_t target_angle_error = readout.target_angle_offset - current_angle_offset;
-
-    const float cos_target = get_cos(target_angle_error);
-    readout.target_current = ewma(
-        readout.target_current,
-        readout.current_magnitude * cos_target,
-        control_parameters.loop_slow_ki
+    const auto [n1_open_half_mech_d_current, n1_open_half_mech_q_current] = counter_rotate(
+        x_residual + n1_half_mech_x_current,
+        y_residual + n1_half_mech_y_current,
+        n1_half_mech_cos,
+        n1_half_mech_sin
+    );
+    readout.n1_open_half_mech_d_current = ewma(
+        readout.n1_open_half_mech_d_current,
+        mech_effects * n1_open_half_mech_d_current,
+        hysteresis_ki
+    );
+    readout.n1_open_half_mech_q_current = ewma(
+        readout.n1_open_half_mech_q_current,
+        mech_effects * n1_open_half_mech_q_current,
+        hysteresis_ki
     );
 
-    const float x_inductance = readout.x_current_diff * current_diff_to_voltage_units;
-    const float y_inductance = readout.y_current_diff * current_diff_to_voltage_units;
-
-    const auto [current_diff_angle, current_diff_magnitude] = get_cordic();
-
-    // The saliency effect is due to rotor geometry. The magnetic path is stronger between magnets presenting
-    // itself as an increase in inductance along that direction. This causes some interesting harmonics that
-    // give us a very clean signal of the position of the rotor axis (although not the orientation of the magnet).
-
-    const int32_t predicted_saliency_angle = readout.saliency_angle + 2 * angle_traversed;
-    const int32_t saliency_angle_thing = predicted_saliency_angle - readout.drive_voltage_angle - static_cast<int32_t>(1.5f * readout.open_speed);
-
-    const float sin_saliency = get_sin(saliency_angle_thing);
-    const float cos_saliency = get_cos(saliency_angle_thing);
-
-    const float inductance_magnitude = current_diff_magnitude * current_diff_to_voltage_units;
-
-    const float square_inductance = square(inductance_magnitude);
-    
-    const float x_inductance_saliency = -inductance_magnitude * cos_saliency;
-    const float y_inductance_saliency = -inductance_magnitude * sin_saliency;
-
-    const float x_inductance_saliency_voltage = x_inductance_saliency * readout.inductance_saliency;
-    const float y_inductance_saliency_voltage = y_inductance_saliency * readout.inductance_saliency;
-
-    const float x_inductance_voltage = x_inductance * readout.inductance;
-    const float y_inductance_voltage = y_inductance * readout.inductance;
-
-    // We are capturing a harmonic of the hysteresis effect that depends on the rotor's magnetic bias.
-    // This let's us extract the rotor angle, including the direction of the magnetic field, not just the axis.
-
-    const int32_t predicted_hysteresis_angle = readout.hysteresis_angle + angle_traversed;
-    const int32_t hysteresis_angle_thing = -(predicted_hysteresis_angle - 2 * readout.drive_voltage_angle + static_cast<int32_t>(3.0f * readout.open_speed));
-    const float sin_hysteresis_loss = get_sin(hysteresis_angle_thing);
-    const float cos_hysteresis_loss = get_cos(hysteresis_angle_thing);
-
-    const float hysteresis = (
-        readout.current_magnitude * 
-        inductance_magnitude * 
-        hysteresis_conversion
-    );
-
-    const float square_hysteresis = square(hysteresis);
-    
-    const float x_hysteresis_loss = cos_hysteresis_loss * hysteresis;
-    const float y_hysteresis_loss = sin_hysteresis_loss * hysteresis;
-
-    const float x_hysteresis_loss_voltage = readout.hysteresis_loss * x_hysteresis_loss;
-    const float y_hysteresis_loss_voltage = readout.hysteresis_loss * y_hysteresis_loss;
-
-    readout.x_voltage_error = (
-        x_resistive_voltage +
-        x_inductance_voltage + 
-        x_inductance_saliency_voltage +
-        x_hysteresis_loss_voltage +
-        -readout.x_drive_voltage
-    );
-    readout.y_voltage_error = (
-        y_resistive_voltage +
-        y_inductance_voltage + 
-        y_inductance_saliency_voltage +
-        y_hysteresis_loss_voltage +
-        -readout.y_drive_voltage
-    );
-
-
-    // Back EMF angle observer
-    // -----------------------
-
-    const int32_t predicted_emf_voltage_angle = readout.emf_voltage_angle + angle_traversed;
-
-    const float cos_emf = get_cos(predicted_emf_voltage_angle);
-    const float sin_emf = get_sin(predicted_emf_voltage_angle);
-
-    const float predicted_x_emf_voltage = cos_emf * readout.emf_voltage_magnitude;
-    const float predicted_y_emf_voltage = sin_emf * readout.emf_voltage_magnitude;
-
-    const float x_emf_voltage_error = readout.x_voltage_error - predicted_x_emf_voltage;
-    const float y_emf_voltage_error = readout.y_voltage_error - predicted_y_emf_voltage;
-
-    const float x_emf_voltage = predicted_x_emf_voltage + x_emf_voltage_error * control_parameters.loop_fast_ki;
-    const float y_emf_voltage = predicted_y_emf_voltage + y_emf_voltage_error * control_parameters.loop_fast_ki;
-
-    // Send the emf values to the CORDIC asap.
-    set_cordic(x_emf_voltage, y_emf_voltage);
-
-    // More unrelated calculations intermingled.
-
-    // Average the temperature readings since we are sampling quicker than the manufacturer indicates.
-    // We can't extend the sampling time longer than it is set at the moment (about half the recommendation),
-    // so we have to massage the readings for noise. Temperature varies slowly anyway.
-    temperature_reading = (adc_readings.temp_readout * 0.25f + temperature_reading * 0.75f);
-
-
-    // Get the angle measured from EMF relative to the predicted rotor angle.
-    std::tie(readout.emf_voltage_angle, readout.emf_voltage_magnitude) = get_cordic();
-
-    // Check if the EMF angle is relatively stable. This is a proxy for detecting emf because at 0 speed, 0 emf, and
-    // random noise readings for the u, v, w phases we should detect a random emf voltage of very low magnitude. Which
-    // causes the angle to jump wildy and stabilize at about 90degree sqrt(variance).
-    const bool emf_detected = square(readout.emf_voltage_magnitude) > readout.emf_voltage_variance;
-
-    const int32_t emf_angle_error = readout.emf_voltage_angle - predicted_emf_voltage_angle;
-    
-    // The variance will be the square of the angle error, it should fluctuate wildly at standstill when the emf vector is near 0.
-    readout.emf_angle_variance = ewma(
-        readout.emf_angle_variance,
-        square(emf_angle_error),
-        control_parameters.loop_fast_ki
-    );
-    
-    // Use the worst of the instantaneous variance or the filtered variance to track the worst case variance.
-    readout.emf_voltage_variance = ewma(
-        readout.emf_voltage_variance,
-        square(x_emf_voltage_error) + square(y_emf_voltage_error),
-        control_parameters.loop_fast_ki
-    );
-    
-    // We are computing the angle variance after averaging out the x and y components, so the angle error is proportionally smaller too.
-    // Compensate by the square of the adjustment factor to get a scaled variance threshold.
-    const float angle_variance_threshold = square(control_parameters.loop_fast_ki) * control_parameters.emf_angle_suspected_threshold;
-    
-    const bool emf_angle_fix = readout.emf_angle_variance < angle_variance_threshold;
-
-
-    // Note that the sliding mode emf observer is based on the rotor angular_speed, so we are free to update the emf angular speed
-    // estimate independently. We update it all the time so we can calculate the baseline variance for the angular speed.
-    readout.emf_voltage_speed = ewma(
-        readout.emf_voltage_speed,
-        static_cast<int32_t>(emf_angle_fix) * (emf_angle_error + angle_traversed),
-        control_parameters.loop_slow_ki
-    );
-
-
-
-    // Compute a second tracker for the emf magnitude that is lagged exactly the same as the angular speed estimate
-    // so that we can compute an unbiased motor constant.
-    readout.emf_stable_magnitude = ewma(
-        readout.emf_stable_magnitude,
-        readout.emf_voltage_magnitude,
-        control_parameters.loop_slow_ki
-    );
 
 
 
@@ -624,39 +521,16 @@ void ADC1_2_IRQHandler(void){
     // the EMF angle is often distorted by a noise of comparable magnitude to the EMF signal.
     // When differentiated, this noise often oscillates to negative values, while the emf
     // magnitude changes much more slowly despite being optimized with the same learning rate.
-
-    const float predicted_emf_speed_constant = (
-        (readout.emf_voltage_speed * emf_speed_constant_conversion_inverse) / 
-        (readout.emf_stable_magnitude + voltage_output_stdev)
-    );
-
-    // Get the error (gradient) for the motor constant observer.
-    const float emf_speed_constant_error = (predicted_emf_speed_constant - readout.emf_speed_constant);
-
-    readout.emf_speed_constant += emf_speed_constant_error * control_parameters.emf_speed_constant_ki;
-
-    const float instant_emf_speed_constant_variance = square(emf_speed_constant_error) + min_speed_constant_sq;
-
-    readout.emf_speed_constant_variance = ewma(
-        readout.emf_speed_constant_variance,
-        instant_emf_speed_constant_variance,
-        control_parameters.emf_speed_constant_ki
-    );
     
     // Angle update
     // ------------
 
-    // Declare that we have an EMF fix if our speed is greater than the measurment error.
-    const bool emf_fix = square(readout.emf_speed_constant) > readout.emf_speed_constant_variance * control_parameters.emf_speed_constant_confirmed_threshold;
-    
     // Integrate the EMF position error only if we're detecting EMF.
     const int32_t emf_angle_adjustment = emf_fix * control_parameters.angle_from_emf_ki *
-        (readout.emf_voltage_angle + sign(readout.emf_speed_constant) * quarter_circle - readout.predicted_angle);
+        (readout.emf_current_angle + sign(readout.emf_speed) * quarter_circle - readout.predicted_angle);
 
 
-    const int32_t saliency_angle_adjustment = readout.inductance_excited * (readout.saliency_angle - 2 * readout.predicted_angle) * control_parameters.angle_from_saliency_ki;
-
-    const int32_t angle_adjustment = emf_angle_adjustment + saliency_angle_adjustment + external_angle_adjustment;
+    const int32_t angle_adjustment = emf_angle_adjustment + external_angle_adjustment;
     
     // Clear the external angle adjustment after applying it.
     external_angle_adjustment = 0;
@@ -669,9 +543,13 @@ void ADC1_2_IRQHandler(void){
     // Calculate the rotor speed as a low pass of the detected emf speed., but decay to 0 on loss of EMF certainty.
     readout.rotor_speed = ewma(
         readout.rotor_speed,
-        emf_fix * (readout.emf_speed_constant * emf_speed_constant_conversion * readout.emf_voltage_magnitude),
+        emf_fix * readout.emf_speed,
         control_parameters.angle_from_emf_ki
     );
+
+    const int32_t total_angle_change = readout.angle - old_angle;
+
+    readout.mechanical_angle += static_cast<int32_t>(total_angle_change * 0.142857f);
 
     // Check if the angle overflowed and count rotations. Note, we need to flag the compiler to treat
     // integer overflow as well defined behaviour!
@@ -692,109 +570,34 @@ void ADC1_2_IRQHandler(void){
     // 
     // Yes, we do it in the tight loop so we don't have to recalulate in the main loop later.
 
-    const float square_drive_voltage = square(readout.x_drive_voltage) + square(readout.y_drive_voltage);
-    
     // Because our best source of voltage information is the drive_voltage we also need to make sure
     // we are driving with enough power to get any information.
     // 
     // Because our best source of voltage information is the drive_voltage we also need to make sure
     // we are driving with enough power to get any information.
-    readout.drive_voltage_excited = square_drive_voltage > calibration_parameters.voltage_variance;
+    readout.drive_voltage_excited = (readout.open_pwm != 0) | (readout.static_pwm != 0);
 
     const bool enable_learning = readout.drive_voltage_excited & (not emf_fix);
     
-    const float learning_rate = enable_learning * active_learning_rate;
-
     // Note we don't scale the angle updates by the variable learning_rate_multiplier.
     
     readout.resistance_excited = enable_learning & current_detected;
-    const float resistance_sensitivity = square_current + calibration_parameters.current_variance;
-    const float resistance_scaling = readout.resistance_excited / resistance_sensitivity;
-
-    readout.resistance_gradient = ewma(
-    readout.resistance_gradient,
-    resistance_scaling * (
-        readout.x_voltage_error * readout.x_current +
-        readout.y_voltage_error * readout.y_current
-    ),
-    calibration_parameters.stats_ki
-    );
-    readout.resistance -= readout.resistance_gradient * learning_rate * calibration_parameters.resistance_ki;
-
-    readout.inductance_excited = enable_learning & (square_inductance > calibration_parameters.inductance_variance);
-    const float inductance_sensitivity = square_inductance + calibration_parameters.inductance_variance;
-    const float inductance_scaling = readout.inductance_excited / inductance_sensitivity;
-
-    readout.inductance_gradient = ewma(
-        readout.inductance_gradient,
-        inductance_scaling * (
-            readout.x_voltage_error * x_inductance +
-            readout.y_voltage_error * y_inductance
-        ),
-        calibration_parameters.stats_ki
-    );
-    readout.inductance -= readout.inductance_gradient * learning_rate * calibration_parameters.inductance_ki;
-
-    readout.inductance_saliency_gradient = ewma(
-        readout.inductance_saliency_gradient,
-        inductance_scaling * (
-            readout.x_voltage_error * x_inductance_saliency +
-            readout.y_voltage_error * y_inductance_saliency
-        ),
-        calibration_parameters.stats_ki
-    );
-    readout.inductance_saliency -= readout.inductance_saliency_gradient * learning_rate * calibration_parameters.inductance_saliency_ki;
-    
-    // Saliency angle update.
-    const float saliency_angle_gradient = readout.inductance_excited * -(
-        (readout.x_voltage_error - x_inductance_saliency_voltage) * -sin_saliency +
-        (readout.y_voltage_error - y_inductance_saliency_voltage) * cos_saliency
-    ) * voltage_error_to_angle_units_scaling;
-    readout.saliency_angle = predicted_saliency_angle - static_cast<int32_t>(saliency_angle_gradient * calibration_parameters.saliency_angle_ki);
 
     // Note that if inductance_saliency is greater than inductance, total inductance can go negative, whatever that means.
     // This usually happens when the motor is being super noisy and has to be held down, so it's clearly an error from emf,
     // but I do not know how to combine the calibration terms to extract a meaningful value from them in that case.
 
-    readout.hysteresis_excited = enable_learning & (square_hysteresis > calibration_parameters.hysteresis_variance);
-    const float hysteresis_sensitivity = square_hysteresis + calibration_parameters.hysteresis_variance;
-    const float hysteresis_scaling = readout.hysteresis_excited / hysteresis_sensitivity;
 
-    // And gradients for micro rotor vibrations.
-    readout.hysteresis_loss_gradient = ewma(
-        readout.hysteresis_loss_gradient,
-        hysteresis_scaling * (
-            readout.x_voltage_error * x_hysteresis_loss + 
-            readout.y_voltage_error * y_hysteresis_loss
-        ),
-        calibration_parameters.stats_ki
-    );
-    readout.hysteresis_loss -= readout.hysteresis_loss_gradient * learning_rate * calibration_parameters.hysteresis_loss_ki;
-
-    // An extra negative sign because it enters our equation as a negative term.
-    const float hysteresis_angle_gradient = readout.hysteresis_excited * -(
-        (readout.x_voltage_error - x_hysteresis_loss_voltage) * -sin_hysteresis_loss + 
-        (readout.y_voltage_error - y_hysteresis_loss_voltage) * cos_hysteresis_loss
-    ) * voltage_error_to_angle_units_scaling;
-    readout.hysteresis_angle = predicted_hysteresis_angle - static_cast<int32_t>(hysteresis_angle_gradient * calibration_parameters.hysteresis_angle_ki);
-
-
-
+    
     // Calculate the power use
     // -----------------------
 
     // Resistive power is the power dissipated in the motor coils and MOSFETs.
-    const float resistive_power = (
-        x_resistive_voltage * readout.x_current + 
-        y_resistive_voltage * readout.y_current
-    ) * dq0_voltage_mul_current_to_power;
+    // TODO: recalculate...
+    const float resistive_power = 0 * dq0_voltage_mul_current_to_power;
 
     // EMF power is the power transferred into the rotor movement, driving the motor.
-    const float emf_power = -(
-        readout.emf_voltage_magnitude * 
-        readout.current_magnitude * 
-        get_cos(readout.emf_voltage_angle - readout.current_angle)
-    ) * dq0_voltage_mul_current_to_power;
+    const float emf_power = 0 * dq0_voltage_mul_current_to_power;
 
     // The total power is the power used from the battery. It will be positive when driving
     // the motor, meaning that we drain the battery. If this is negative it means we are charging
@@ -878,38 +681,11 @@ void ADC1_2_IRQHandler(void){
     // Copy the commanded PWM value from the drive command to our readout state.
     readout.open_pwm = clip_to(0, readout.live_max_pwm, drive_state.open_pwm);
 
-    // Drive in closed loop control relative to the rotor angle and targetting a max torque and speed.
-
-    // Get the rotation direction from the target speed.
-    const int32_t target_sign = (drive_state.closed_speed < 0) ? -1 : 1;
-    // Use the previous sign to determine the absolute value of the target speed.
-    const float target_abs_speed = drive_state.closed_speed * target_sign;
-    // Adjust the actual speed based on the target direction (it's cheaper to reuse
-    // the target_sign this way than to compute the absolute speed, it also
-    // gives us the correct distance in speed units betwen target and actual speed).
-    const float sign_adjusted_speed = readout.rotor_speed * target_sign;
-    // Use the sign of the target speed to determine the direction of the angle offset.
-    readout.target_angle_offset = quarter_circle * target_sign;
-        
-    const float current_error = drive_state.closed_current - readout.target_current;
-
-    // Get the pwm adjustment to obtain the desired current magnitude.
-    const float pwm_current_adjustment = current_error * control_parameters.torque_control_ki;
-
-    // Get the speed adjustment to obtain the desired speed.
-    const float pwm_speed_adjustment = (
-        (target_abs_speed - sign_adjusted_speed) * 
-        control_parameters.speed_control_ki
-    );
-
     // Use the conservative PWM to achieve either the target speed or commanded current magnitude, whichever comes first.
-    readout.closed_pwm = clip_to(0, readout.live_max_pwm - readout.open_pwm, readout.closed_pwm + min(pwm_speed_adjustment, pwm_current_adjustment));
+    readout.static_pwm = clip_to(0, readout.live_max_pwm - readout.open_pwm, drive_state.static_pwm);
     
     // Target the sign adjusted angle_value normally.
-    readout.closed_angle += static_cast<int32_t>(
-        readout.rotor_speed + 
-        target_angle_error * control_parameters.lead_angle_control_ki
-    );
+    readout.static_angle = drive_state.static_angle;
     
     
     // TODO: fix the breaking logic or maybe make it a special command from the main loop.
@@ -936,8 +712,8 @@ void ADC1_2_IRQHandler(void){
     // Drive in open loop control.
 
     const auto [motor_a, motor_b, motor_c] = triple_int_cast(abc_transform({
-        readout.open_pwm * get_cos(readout.open_angle) + readout.closed_pwm * get_cos(readout.closed_angle),
-        readout.open_pwm * get_sin(readout.open_angle) + readout.closed_pwm * get_sin(readout.closed_angle)
+        readout.open_pwm * get_cos(readout.open_angle) + readout.static_pwm * get_cos(readout.static_angle),
+        readout.open_pwm * get_sin(readout.open_angle) + readout.static_pwm * get_sin(readout.static_angle)
     }));
 
     const int32_t motor_min = min_i32_no_branch(

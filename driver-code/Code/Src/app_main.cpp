@@ -465,7 +465,7 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
   // Update control
   // --------------
 
-  const bool emf_detected = square(readout.emf_voltage_magnitude) > readout.emf_voltage_variance;
+  const bool emf_detected = square(readout.emf_current_magnitude) > readout.residual_variance;
 
 
   // Keep track of the control mode and send drive_state commands to the interrupt loop if required.

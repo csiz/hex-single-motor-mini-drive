@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.238.0";
+constexpr char const* VERSION_STRING = "0.244.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -115,7 +115,7 @@ static inline float read_float32(uint8_t const* buffer) {
 
 constexpr uint32_t VERSION_STRING_SIZE = 64;
 
-constexpr uint32_t HISTORY_SIZE = 72;
+constexpr uint32_t HISTORY_SIZE = 96;
 
 constexpr uint32_t MAX_MESSAGE_SIZE = 256;
 
@@ -212,50 +212,12 @@ struct Readout {
   int32_t predicted_angle;
   // Best estimate for the rotor magnetic angular speed.
   float rotor_speed;
-  // The PWM voltage on the x axis.
-  float x_drive_voltage;
-  // The PWM voltage for the y axis.
-  float y_drive_voltage;
   // Current on the x axis.
   float x_current;
   // Current on the y axis.
   float y_current;
   // The current common mode in the DQ0 transform.
   float zero_current;
-  // Difference in x current compared to the previous readout.
-  float x_current_diff;
-  // Difference in y current compared to the previous readout.
-  float y_current_diff;
-  // Error in x voltage.
-  float x_voltage_error;
-  // Error in y voltage.
-  float y_voltage_error;
-  // Angle of the EMF voltage vector.
-  int32_t emf_voltage_angle;
-  // EMF voltage magnitude. The EMF is always along the beta direction, but we can have 
-  // errors in the measurements and the rotor position and thus we see alpha component 
-  // as well. We can rotate the EMF voltage vector fully to the beta direction and get 
-  // closer to the actual EMF voltage magnitude.
-  float emf_voltage_magnitude;
-  // Variance of the EMF voltage error, we can use it to determine when EMF is detected.
-  float emf_voltage_variance;
-  // Angular speed of the EMF voltage vector.
-  float emf_voltage_speed;
-  // Variance of the EMF angle; used to determine if the EMF angle is too noisy to update.
-  float emf_angle_variance;
-  // A slower varying estimate of the EMF voltage magnitude.
-  float emf_stable_magnitude;
-  // Instantaneous emf speed constant; ratio of EMF voltage magnitude to emf angular speed; 
-  // gives an estimate of the motor's back-EMF constant in the interrupt control loop.
-  // We use this faster estimate to deduce the real rotor angular speed because it looks
-  // like it depends much more reliably on the EMF magnitude rather than the EMF angle
-  // estimation. Because the EMF response is quite noisy around motor parameter shifts
-  // the EMF angle is often distorted by a noise of comparable magnitude to the EMF signal.
-  // When differentiated, this noise often oscillates to negative values, while the emf
-  // magnitude changes much more slowly despite being optimized with the same learning rate.
-  float emf_speed_constant;
-  // Variance of the instantaneous emf speed constant; used to determine if the estimate is reliable.
-  float emf_speed_constant_variance;
   // Whether drive voltage was excited.
   uint8_t drive_voltage_excited;
   // Whether resistance was excited.
@@ -264,26 +226,6 @@ struct Readout {
   uint8_t inductance_excited;
   // Whether hysteresis was excited.
   uint8_t hysteresis_excited;
-  // Measured phase resistance.
-  float resistance;
-  // Gradient of resistance.
-  float resistance_gradient;
-  // Measured inductance value for each phase.
-  float inductance;
-  // Gradient of inductance.
-  float inductance_gradient;
-  // Measured inductance saliency bias.
-  float inductance_saliency;
-  // Gradient of inductance saliency.
-  float inductance_saliency_gradient;
-  // Saliency angle for the inductance saliency effect.
-  int32_t saliency_angle;
-  // Iron loss coefficient.
-  float hysteresis_loss;
-  // Gradient of iron loss.
-  float hysteresis_loss_gradient;
-  // Angle for the iron loss effect.
-  int32_t hysteresis_angle;
   // Current maximum PWM allowed by the driver.
   float live_max_pwm;
   // Long duration average of the total power; used to limit the maximum power draw.
@@ -296,22 +238,26 @@ struct Readout {
   int32_t open_angle;
   // Speed of open loop driving.
   float open_speed;
-  // Current active PWM value applied to the motor.
-  float closed_pwm;
-  // Current angle of the driving PWM signal applied to the motor.
-  int32_t closed_angle;
-  // Current driving the motor in closed loop control.
-  float target_current;
-  // Target drive angle for the closed loop; target angle is relative to rotor angle.
-  int32_t target_angle_offset;
+  // Current active PWM value applied to the coils at a fixed angle.
+  float static_pwm;
+  // Current angle of the static driving signal.
+  int32_t static_angle;
   // Instantaneous magnitude of the current vector.
   float current_magnitude;
   // Instantaneous angle of the current vector.
   int32_t current_angle;
-  // Instantaneous magnitude of the drive vector.
-  float drive_voltage_magnitude;
-  // Instantaneous angle of the drive vector.
-  int32_t drive_voltage_angle;
+  // Static D current; stationary current with respect to static_angle.
+  float static_d_current;
+  // Static Q current; stationary current with respect to static_angle.
+  float static_q_current;
+  // Best tracking estimate of the current induced by the EMF voltage.
+  float emf_current_magnitude;
+  // Angle of the current vector inducted by the EMF.
+  int32_t emf_current_angle;
+  // Angular speed of the EMF voltage vector.
+  float emf_speed;
+  // Variance of the EMF angle; used to determine if the EMF angle is too noisy to update.
+  float emf_angle_variance;
   // Open loop D current rotating with open loop drive.
   float p1_open_d_current;
   // Open loop Q current rotating with open loop drive.
@@ -332,12 +278,18 @@ struct Readout {
   float p3_open_d_current;
   // Open loop Q current rotating at three times the speed of open loop drive.
   float p3_open_q_current;
-  // Special angle for tracking 3-2/7 open loop drive speed.
-  int32_t special_angle;
-  // Open loop D current rotating at four times the speed of open loop drive.
-  float special_open_d_current;
-  // Open loop Q current rotating at four times the speed of open loop drive.
-  float special_open_q_current;
+  // Special angle for tracking the mechanical angle of the rotor.
+  int32_t mechanical_angle;
+  // Open loop D current at +3 drive speed - 0.5 mechanical speed.
+  float p3_open_half_mech_d_current;
+  // Open loop Q current at +3 drive speed - 0.5 mechanical speed.
+  float p3_open_half_mech_q_current;
+  // Open loop D current at -1 drive speed + 0.5 mechanical speed.
+  float n1_open_half_mech_d_current;
+  // Open loop Q current at -1 drive speed + 0.5 mechanical speed.
+  float n1_open_half_mech_q_current;
+  // Variance of the residual, unexplained current.
+  float residual_variance;
 };
 
 static inline void write_Readout(uint8_t * buffer, Readout const& value) {
@@ -366,39 +318,11 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 4;
   write_float32(buffer + offset, value.rotor_speed);;
   offset += 4;
-  write_float32(buffer + offset, value.x_drive_voltage);;
-  offset += 4;
-  write_float32(buffer + offset, value.y_drive_voltage);;
-  offset += 4;
   write_float32(buffer + offset, value.x_current);;
   offset += 4;
   write_float32(buffer + offset, value.y_current);;
   offset += 4;
   write_float32(buffer + offset, value.zero_current);;
-  offset += 4;
-  write_float32(buffer + offset, value.x_current_diff);;
-  offset += 4;
-  write_float32(buffer + offset, value.y_current_diff);;
-  offset += 4;
-  write_float32(buffer + offset, value.x_voltage_error);;
-  offset += 4;
-  write_float32(buffer + offset, value.y_voltage_error);;
-  offset += 4;
-  write_int32(buffer + offset, value.emf_voltage_angle);;
-  offset += 4;
-  write_float32(buffer + offset, value.emf_voltage_magnitude);;
-  offset += 4;
-  write_float32(buffer + offset, value.emf_voltage_variance);;
-  offset += 4;
-  write_float32(buffer + offset, value.emf_voltage_speed);;
-  offset += 4;
-  write_float32(buffer + offset, value.emf_angle_variance);;
-  offset += 4;
-  write_float32(buffer + offset, value.emf_stable_magnitude);;
-  offset += 4;
-  write_float32(buffer + offset, value.emf_speed_constant);;
-  offset += 4;
-  write_float32(buffer + offset, value.emf_speed_constant_variance);;
   offset += 4;
   write_uint8(buffer + offset, value.drive_voltage_excited);;
   offset += 1;
@@ -408,26 +332,6 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 1;
   write_uint8(buffer + offset, value.hysteresis_excited);;
   offset += 1;
-  write_float32(buffer + offset, value.resistance);;
-  offset += 4;
-  write_float32(buffer + offset, value.resistance_gradient);;
-  offset += 4;
-  write_float32(buffer + offset, value.inductance);;
-  offset += 4;
-  write_float32(buffer + offset, value.inductance_gradient);;
-  offset += 4;
-  write_float32(buffer + offset, value.inductance_saliency);;
-  offset += 4;
-  write_float32(buffer + offset, value.inductance_saliency_gradient);;
-  offset += 4;
-  write_int32(buffer + offset, value.saliency_angle);;
-  offset += 4;
-  write_float32(buffer + offset, value.hysteresis_loss);;
-  offset += 4;
-  write_float32(buffer + offset, value.hysteresis_loss_gradient);;
-  offset += 4;
-  write_int32(buffer + offset, value.hysteresis_angle);;
-  offset += 4;
   write_float32(buffer + offset, value.live_max_pwm);;
   offset += 4;
   write_float32(buffer + offset, value.total_power_average);;
@@ -440,21 +344,25 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 4;
   write_float32(buffer + offset, value.open_speed);;
   offset += 4;
-  write_float32(buffer + offset, value.closed_pwm);;
+  write_float32(buffer + offset, value.static_pwm);;
   offset += 4;
-  write_int32(buffer + offset, value.closed_angle);;
-  offset += 4;
-  write_float32(buffer + offset, value.target_current);;
-  offset += 4;
-  write_int32(buffer + offset, value.target_angle_offset);;
+  write_int32(buffer + offset, value.static_angle);;
   offset += 4;
   write_float32(buffer + offset, value.current_magnitude);;
   offset += 4;
   write_int32(buffer + offset, value.current_angle);;
   offset += 4;
-  write_float32(buffer + offset, value.drive_voltage_magnitude);;
+  write_float32(buffer + offset, value.static_d_current);;
   offset += 4;
-  write_int32(buffer + offset, value.drive_voltage_angle);;
+  write_float32(buffer + offset, value.static_q_current);;
+  offset += 4;
+  write_float32(buffer + offset, value.emf_current_magnitude);;
+  offset += 4;
+  write_int32(buffer + offset, value.emf_current_angle);;
+  offset += 4;
+  write_float32(buffer + offset, value.emf_speed);;
+  offset += 4;
+  write_float32(buffer + offset, value.emf_angle_variance);;
   offset += 4;
   write_float32(buffer + offset, value.p1_open_d_current);;
   offset += 4;
@@ -476,11 +384,17 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 4;
   write_float32(buffer + offset, value.p3_open_q_current);;
   offset += 4;
-  write_int32(buffer + offset, value.special_angle);;
+  write_int32(buffer + offset, value.mechanical_angle);;
   offset += 4;
-  write_float32(buffer + offset, value.special_open_d_current);;
+  write_float32(buffer + offset, value.p3_open_half_mech_d_current);;
   offset += 4;
-  write_float32(buffer + offset, value.special_open_q_current);;
+  write_float32(buffer + offset, value.p3_open_half_mech_q_current);;
+  offset += 4;
+  write_float32(buffer + offset, value.n1_open_half_mech_d_current);;
+  offset += 4;
+  write_float32(buffer + offset, value.n1_open_half_mech_q_current);;
+  offset += 4;
+  write_float32(buffer + offset, value.residual_variance);;
   offset += 4;
 }
 static inline Readout read_Readout(uint8_t const* buffer) {
@@ -512,39 +426,11 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   offset += 4;
   result.rotor_speed = read_float32(buffer + offset);
   offset += 4;
-  result.x_drive_voltage = read_float32(buffer + offset);
-  offset += 4;
-  result.y_drive_voltage = read_float32(buffer + offset);
-  offset += 4;
   result.x_current = read_float32(buffer + offset);
   offset += 4;
   result.y_current = read_float32(buffer + offset);
   offset += 4;
   result.zero_current = read_float32(buffer + offset);
-  offset += 4;
-  result.x_current_diff = read_float32(buffer + offset);
-  offset += 4;
-  result.y_current_diff = read_float32(buffer + offset);
-  offset += 4;
-  result.x_voltage_error = read_float32(buffer + offset);
-  offset += 4;
-  result.y_voltage_error = read_float32(buffer + offset);
-  offset += 4;
-  result.emf_voltage_angle = read_int32(buffer + offset);
-  offset += 4;
-  result.emf_voltage_magnitude = read_float32(buffer + offset);
-  offset += 4;
-  result.emf_voltage_variance = read_float32(buffer + offset);
-  offset += 4;
-  result.emf_voltage_speed = read_float32(buffer + offset);
-  offset += 4;
-  result.emf_angle_variance = read_float32(buffer + offset);
-  offset += 4;
-  result.emf_stable_magnitude = read_float32(buffer + offset);
-  offset += 4;
-  result.emf_speed_constant = read_float32(buffer + offset);
-  offset += 4;
-  result.emf_speed_constant_variance = read_float32(buffer + offset);
   offset += 4;
   result.drive_voltage_excited = read_uint8(buffer + offset);
   offset += 1;
@@ -554,26 +440,6 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   offset += 1;
   result.hysteresis_excited = read_uint8(buffer + offset);
   offset += 1;
-  result.resistance = read_float32(buffer + offset);
-  offset += 4;
-  result.resistance_gradient = read_float32(buffer + offset);
-  offset += 4;
-  result.inductance = read_float32(buffer + offset);
-  offset += 4;
-  result.inductance_gradient = read_float32(buffer + offset);
-  offset += 4;
-  result.inductance_saliency = read_float32(buffer + offset);
-  offset += 4;
-  result.inductance_saliency_gradient = read_float32(buffer + offset);
-  offset += 4;
-  result.saliency_angle = read_int32(buffer + offset);
-  offset += 4;
-  result.hysteresis_loss = read_float32(buffer + offset);
-  offset += 4;
-  result.hysteresis_loss_gradient = read_float32(buffer + offset);
-  offset += 4;
-  result.hysteresis_angle = read_int32(buffer + offset);
-  offset += 4;
   result.live_max_pwm = read_float32(buffer + offset);
   offset += 4;
   result.total_power_average = read_float32(buffer + offset);
@@ -586,21 +452,25 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   offset += 4;
   result.open_speed = read_float32(buffer + offset);
   offset += 4;
-  result.closed_pwm = read_float32(buffer + offset);
+  result.static_pwm = read_float32(buffer + offset);
   offset += 4;
-  result.closed_angle = read_int32(buffer + offset);
-  offset += 4;
-  result.target_current = read_float32(buffer + offset);
-  offset += 4;
-  result.target_angle_offset = read_int32(buffer + offset);
+  result.static_angle = read_int32(buffer + offset);
   offset += 4;
   result.current_magnitude = read_float32(buffer + offset);
   offset += 4;
   result.current_angle = read_int32(buffer + offset);
   offset += 4;
-  result.drive_voltage_magnitude = read_float32(buffer + offset);
+  result.static_d_current = read_float32(buffer + offset);
   offset += 4;
-  result.drive_voltage_angle = read_int32(buffer + offset);
+  result.static_q_current = read_float32(buffer + offset);
+  offset += 4;
+  result.emf_current_magnitude = read_float32(buffer + offset);
+  offset += 4;
+  result.emf_current_angle = read_int32(buffer + offset);
+  offset += 4;
+  result.emf_speed = read_float32(buffer + offset);
+  offset += 4;
+  result.emf_angle_variance = read_float32(buffer + offset);
   offset += 4;
   result.p1_open_d_current = read_float32(buffer + offset);
   offset += 4;
@@ -622,11 +492,17 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   offset += 4;
   result.p3_open_q_current = read_float32(buffer + offset);
   offset += 4;
-  result.special_angle = read_int32(buffer + offset);
+  result.mechanical_angle = read_int32(buffer + offset);
   offset += 4;
-  result.special_open_d_current = read_float32(buffer + offset);
+  result.p3_open_half_mech_d_current = read_float32(buffer + offset);
   offset += 4;
-  result.special_open_q_current = read_float32(buffer + offset);
+  result.p3_open_half_mech_q_current = read_float32(buffer + offset);
+  offset += 4;
+  result.n1_open_half_mech_d_current = read_float32(buffer + offset);
+  offset += 4;
+  result.n1_open_half_mech_q_current = read_float32(buffer + offset);
+  offset += 4;
+  result.residual_variance = read_float32(buffer + offset);
   offset += 4;
   return result;
 }
@@ -946,13 +822,14 @@ struct DriveState {
   uint16_t motor_flags;
   // Time in pwm periods to drive the motor before stopping.
   uint16_t duration;
-  // PWM or current value to use for driving the motor.
+  // PWM or current value to use for driving the motor open loop.
   float open_pwm;
   // Open loop rotation speed.
   float open_speed;
-  float closed_current;
-  // Closed loop target rotation speed.
-  float closed_speed;
+  // Static PWM value.
+  float static_pwm;
+  // Static angle for the motor.
+  int32_t static_angle;
 };
 
 static inline void write_DriveState(uint8_t * buffer, DriveState const& value) {
@@ -965,9 +842,9 @@ static inline void write_DriveState(uint8_t * buffer, DriveState const& value) {
   offset += 4;
   write_float32(buffer + offset, value.open_speed);;
   offset += 4;
-  write_float32(buffer + offset, value.closed_current);;
+  write_float32(buffer + offset, value.static_pwm);;
   offset += 4;
-  write_float32(buffer + offset, value.closed_speed);;
+  write_int32(buffer + offset, value.static_angle);;
   offset += 4;
 }
 static inline DriveState read_DriveState(uint8_t const* buffer) {
@@ -983,9 +860,9 @@ static inline DriveState read_DriveState(uint8_t const* buffer) {
   offset += 4;
   result.open_speed = read_float32(buffer + offset);
   offset += 4;
-  result.closed_current = read_float32(buffer + offset);
+  result.static_pwm = read_float32(buffer + offset);
   offset += 4;
-  result.closed_speed = read_float32(buffer + offset);
+  result.static_angle = read_int32(buffer + offset);
   offset += 4;
   return result;
 }
@@ -1642,7 +1519,7 @@ constexpr size_t message_size(MessageCode code) {
     case MessageCode::NULL_MESSAGE_CODE: return 2;
     case MessageCode::GET_VERSION: return 2;
     case MessageCode::VERSION: return 66;
-    case MessageCode::READOUT: return 254;
+    case MessageCode::READOUT: return 178;
     case MessageCode::INFO: return 18;
     case MessageCode::STREAM_READOUTS: return 6;
     case MessageCode::GET_READOUTS_SNAPSHOT: return 6;
@@ -1695,9 +1572,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::READOUT: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::READOUT));
-      if (max_size < 2 + 252) return 0;
+      if (max_size < 2 + 176) return 0;
       write_Readout(buffer + 2, std::get<Readout>(message.message_data));
-      return 254;
+      return 178;
     }
     case MessageCode::INFO: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::INFO));
@@ -1869,7 +1746,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::READOUT: {
-      if (size != 2 + 252) return false;
+      if (size != 2 + 176) return false;
       message.message_data = read_Readout(buffer + 2);
       return true;
     }

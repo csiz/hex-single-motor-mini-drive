@@ -60,73 +60,44 @@ export function parse_readout(bare_readout, previous_readout) {
   // Unit Conversions
   // ----------------
 
-  // Get the raw readout values.
-  const x_current = bare_readout.x_current / CURRENT_UNITS_PER_AMP;
-  const y_current = bare_readout.y_current / CURRENT_UNITS_PER_AMP;
-  const zero_current = bare_readout.zero_current / CURRENT_UNITS_PER_AMP;
+  const vcc_voltage = bare_readout.vcc_voltage / VOLTAGE_UNITS_PER_VOLT;
   
-  const x_current_diff = bare_readout.x_current_diff / CURRENT_UNITS_PER_AMP;
-  const y_current_diff = bare_readout.y_current_diff / CURRENT_UNITS_PER_AMP;
-
+  const rotations = bare_readout.rotations;
   // Get electric angle data. Angle 0 means the rotor North is aligned when holding positive current on the U phase.
   const angle = angle_units_to_radians(bare_readout.angle);
   const predicted_angle = angle_units_to_radians(bare_readout.predicted_angle);
   const angle_adjustment = normalize_radians(angle - predicted_angle);
   const rotor_speed = speed_units_to_rotations_per_millisecond(bare_readout.rotor_speed);
-  const vcc_voltage = bare_readout.vcc_voltage / VOLTAGE_UNITS_PER_VOLT;
+  const mechanical_angle = angle_units_to_radians(bare_readout.mechanical_angle);
 
-  const emf_voltage_angle = angle_units_to_radians(bare_readout.emf_voltage_angle);
+  // Get the raw readout values.
+  const x_current = bare_readout.x_current / CURRENT_UNITS_PER_AMP;
+  const y_current = bare_readout.y_current / CURRENT_UNITS_PER_AMP;
+  const zero_current = bare_readout.zero_current / CURRENT_UNITS_PER_AMP;
   
-  const emf_voltage_magnitude = bare_readout.emf_voltage_magnitude / VOLTAGE_UNITS_PER_VOLT;
-  const emf_magnitude_stdev = Math.sqrt(bare_readout.emf_voltage_variance) / VOLTAGE_UNITS_PER_VOLT;
-  const emf_voltage_speed = speed_units_to_rotations_per_millisecond(bare_readout.emf_voltage_speed);
-  const emf_angle_stdev = angle_units_to_radians(Math.sqrt(bare_readout.emf_angle_variance));
-
-  const x_drive_voltage = bare_readout.x_drive_voltage / VOLTAGE_UNITS_PER_VOLT;
-  const y_drive_voltage = bare_readout.y_drive_voltage / VOLTAGE_UNITS_PER_VOLT;
-
-  const emf_speed_constant = bare_readout.emf_speed_constant;
-  const emf_speed_constant_stdev = Math.sqrt(bare_readout.emf_speed_constant_variance);
-
 
   const live_max_pwm = bare_readout.live_max_pwm;
 
   const total_power_average = bare_readout.total_power_average;
   const resistive_power_average = bare_readout.resistive_power_average;
 
-  const rotations = bare_readout.rotations;
-  
-  const emf_stable_magnitude = bare_readout.emf_stable_magnitude / VOLTAGE_UNITS_PER_VOLT;
-
   const open_angle = angle_units_to_radians(bare_readout.open_angle);
   const open_pwm = bare_readout.open_pwm;
   const open_speed = speed_units_to_rotations_per_millisecond(bare_readout.open_speed);
-  const closed_angle = angle_units_to_radians(bare_readout.closed_angle);
-  const closed_pwm = bare_readout.closed_pwm;
-  const resistance = bare_readout.resistance;
-  const resistance_gradient = bare_readout.resistance_gradient;
-  const inductance = bare_readout.inductance;
-  const inductance_gradient = bare_readout.inductance_gradient;
-  const inductance_saliency = bare_readout.inductance_saliency;
-  const inductance_saliency_gradient = bare_readout.inductance_saliency_gradient;
-  const hysteresis_loss = bare_readout.hysteresis_loss;
-  const hysteresis_loss_gradient = bare_readout.hysteresis_loss_gradient;
+  const static_angle = angle_units_to_radians(bare_readout.static_angle);
+  const static_pwm = bare_readout.static_pwm;
 
-  const saliency_angle = angle_units_to_radians(bare_readout.saliency_angle);
-  const hysteresis_angle = angle_units_to_radians(bare_readout.hysteresis_angle);
-
-  const target_current = bare_readout.target_current / CURRENT_UNITS_PER_AMP;
   const current_magnitude = bare_readout.current_magnitude / CURRENT_UNITS_PER_AMP;
   const current_angle = angle_units_to_radians(bare_readout.current_angle);
   const current_angle_offset = normalize_radians(current_angle - predicted_angle);
 
-  const x_voltage_error = bare_readout.x_voltage_error / VOLTAGE_UNITS_PER_VOLT;
-  const y_voltage_error = bare_readout.y_voltage_error / VOLTAGE_UNITS_PER_VOLT;
+  const static_d_current = bare_readout.static_d_current / CURRENT_UNITS_PER_AMP;
+  const static_q_current = bare_readout.static_q_current / CURRENT_UNITS_PER_AMP;
 
-  const drive_voltage_magnitude = bare_readout.drive_voltage_magnitude / VOLTAGE_UNITS_PER_VOLT;
-  const drive_voltage_angle = angle_units_to_radians(bare_readout.drive_voltage_angle);
-  const drive_voltage_angle_offset = normalize_radians(drive_voltage_angle - predicted_angle);
-
+  const emf_current_magnitude = bare_readout.emf_current_magnitude / CURRENT_UNITS_PER_AMP;
+  const emf_current_angle = angle_units_to_radians(bare_readout.emf_current_angle);
+  const emf_speed = speed_units_to_rotations_per_millisecond(bare_readout.emf_speed);
+  const emf_angle_stdev = Math.sqrt(angle_units_to_radians(bare_readout.emf_angle_variance));
 
   const p1_open_d_current = bare_readout.p1_open_d_current / CURRENT_UNITS_PER_AMP;
   const p1_open_q_current = bare_readout.p1_open_q_current / CURRENT_UNITS_PER_AMP;
@@ -138,32 +109,25 @@ export function parse_readout(bare_readout, previous_readout) {
   const n3_open_q_current = bare_readout.n3_open_q_current / CURRENT_UNITS_PER_AMP;
   const p3_open_d_current = bare_readout.p3_open_d_current / CURRENT_UNITS_PER_AMP;
   const p3_open_q_current = bare_readout.p3_open_q_current / CURRENT_UNITS_PER_AMP;
-  const special_angle = angle_units_to_radians(bare_readout.special_angle);
-  const special_open_d_current = bare_readout.special_open_d_current / CURRENT_UNITS_PER_AMP;
-  const special_open_q_current = bare_readout.special_open_q_current / CURRENT_UNITS_PER_AMP;
+  const p3_open_half_mech_d_current = bare_readout.p3_open_half_mech_d_current / CURRENT_UNITS_PER_AMP;
+  const p3_open_half_mech_q_current = bare_readout.p3_open_half_mech_q_current / CURRENT_UNITS_PER_AMP;
+  const n1_open_half_mech_d_current = bare_readout.n1_open_half_mech_d_current / CURRENT_UNITS_PER_AMP;
+  const n1_open_half_mech_q_current = bare_readout.n1_open_half_mech_q_current / CURRENT_UNITS_PER_AMP;
+
+  const residual_stdev = Math.sqrt(bare_readout.residual_variance) / CURRENT_UNITS_PER_AMP;
 
   // Additional computations
   // -----------------------
-  
-
-  const current_diff_angle = Math.atan2(y_current_diff, x_current_diff);
-  const current_diff_magnitude = Math.sqrt(square(x_current_diff) + square(y_current_diff));
 
   const [u_current, v_current, w_current] = abc_transform(x_current, y_current, 0);
 
-  const prev_x_current = x_current - x_current_diff;
-  const prev_y_current = y_current - y_current_diff;
-  const prev_current_magnitude = Math.sqrt(square(prev_x_current) + square(prev_y_current));
-  const [prev_u_current, prev_v_current, prev_w_current] = abc_transform(prev_x_current, prev_y_current, 0);
+  // TODO: recalculate from open_pwm and static_pwm.
+  const x_drive_voltage = 0.0;
+  const y_drive_voltage = 0.0;
 
-  
-  const u_current_diff = u_current - prev_u_current;
-  const v_current_diff = v_current - prev_v_current;
-  const w_current_diff = w_current - prev_w_current;
-
-  const x_emf_voltage = emf_voltage_magnitude * Math.cos(emf_voltage_angle);
-  const y_emf_voltage = emf_voltage_magnitude * Math.sin(emf_voltage_angle);
-  
+  const drive_voltage_magnitude = Math.sqrt(square(x_drive_voltage) + square(y_drive_voltage));
+  const drive_voltage_angle = Math.atan2(y_drive_voltage, x_drive_voltage);
+  const drive_voltage_angle_offset = normalize_radians(drive_voltage_angle - predicted_angle);
 
   // Get the PWM voltage commands.
   const [u_drive_voltage, v_drive_voltage, w_drive_voltage] = abc_transform(x_drive_voltage, y_drive_voltage, 0);
@@ -176,96 +140,17 @@ export function parse_readout(bare_readout, previous_readout) {
   const w_pwm = (w_drive_voltage - min_drive_voltage) / vcc_voltage * PWM_BASE;
 
 
-  const emf_voltage_angle_offset = normalize_radians(emf_voltage_angle - predicted_angle);
+  const emf_current_angle_offset = normalize_radians(emf_current_angle - predicted_angle);
 
   const battery_current = total_power_average / vcc_voltage;
 
-  // Recalculate calibration stuff so we can vizualize it
-  // ----------------------------------------------------
-
-
-  // Calculate the resistive voltage drop across the coil and MOSFET resistance.
-  const x_resistive_voltage = x_current * resistance;
-  const y_resistive_voltage = y_current * resistance;
-
-  // And the current diffs for calculating inductance.
-  const x_inductance = x_current_diff * pwm_cycles_per_second;
-  const y_inductance = y_current_diff * pwm_cycles_per_second;
-
-  // Note: The saliency effect is due to the iron between magnets so it occurs twice per 
-  // electrical revolution, once for each pole. Thus we must use the doubled rotor angle.
-  const saliency_angle_thing = normalize_radians(
-    saliency_angle - drive_voltage_angle - 1.5 * rotations_per_millisecond_to_radians_per_cycle(open_speed)
-  );
-
-  const sin_saliency = Math.sin(saliency_angle_thing);
-  const cos_saliency = Math.cos(saliency_angle_thing);
-
-  const inductance_magnitude = current_diff_magnitude * pwm_cycles_per_second;
-  const x_inductance_saliency = -inductance_magnitude * cos_saliency;
-  
-  const y_inductance_saliency = -inductance_magnitude * sin_saliency;
-
-  const x_inductance_saliency_voltage = inductance_saliency * x_inductance_saliency;
-  const y_inductance_saliency_voltage = inductance_saliency * y_inductance_saliency;
-
-  const x_inductance_voltage = x_inductance * inductance;
-  const y_inductance_voltage = y_inductance * inductance;
-
-
-  // Hysteresis is the cross product between current and inductance vectors, which simplifies to the sum of angles.
-  const hysteresis_angle_thing = normalize_radians(
-    -(hysteresis_angle - 2 * drive_voltage_angle + 3.0 * rotations_per_millisecond_to_radians_per_cycle(open_speed))
-  );
-  const sin_hysteresis_loss = Math.sin(hysteresis_angle_thing);
-  const cos_hysteresis_loss = Math.cos(hysteresis_angle_thing);
-
-  const hysteresis_scaling = (
-    current_magnitude * 
-    current_diff_magnitude * pwm_cycles_per_second
-  );
-  
-  const x_hysteresis_loss = cos_hysteresis_loss * hysteresis_scaling;
-  const y_hysteresis_loss = sin_hysteresis_loss * hysteresis_scaling;
-
-  const x_hysteresis_loss_voltage = hysteresis_loss * x_hysteresis_loss;
-  
-  const y_hysteresis_loss_voltage = hysteresis_loss * y_hysteresis_loss;
-
-
-  // Calibrate without EMF!!!
-  // ------------------------
-  // 
-  // It's very important that we don't calibrate while the motor is rotating and generating EMF.
-  // During sensorless running we infer the EMF as the error of the electrical equation, but
-  // that means we can't use the inferred EMF to calibrate the electrical parameters accurately.
-  // Especially because the resistance voltage and EMF voltage are covarying quantities.
-  // Inductance and the saliency bias are also highly sensitive to any lag in the EMF estimation.
-
-  const web_x_voltage_error = (
-    x_resistive_voltage + 
-    x_inductance_voltage + 
-    x_inductance_saliency_voltage +
-    x_hysteresis_loss_voltage +
-    -x_drive_voltage
-  );
-  const web_y_voltage_error = (
-    y_resistive_voltage + 
-    y_inductance_voltage + 
-    y_inductance_saliency_voltage +
-    y_hysteresis_loss_voltage +
-    -y_drive_voltage
-  );
-
-
-  // Defining the loss as the square(x_voltage_error) + square(y_voltage_error) we get the derivative gradients with 
-  // respect to each of the parameters we're tracking. We only care about the sign so we should be careful to skip updates when 
-  // there isn't enough energy in the error to warrant an update.
-  const voltage_error = Math.sqrt(square(web_x_voltage_error) + square(web_y_voltage_error));
 
   // Rotating frames of reference
   // ----------------------------
 
+  const emf_x_current = emf_current_magnitude * Math.cos(emf_current_angle);
+  const emf_y_current = emf_current_magnitude * Math.sin(emf_current_angle);
+  
   const adjusted_probe_angle = normalize_radians(
     open_angle - 1.5 * rotations_per_millisecond_to_radians_per_cycle(open_speed));
 
@@ -280,35 +165,15 @@ export function parse_readout(bare_readout, previous_readout) {
   const rotate_p3_probe = rotator(-3 * adjusted_probe_angle);
   const counter_rotate_p3 = rotator(3 * adjusted_probe_angle);
 
-  const rotate_special_probe = rotator(special_angle);
-  const counter_rotate_special = rotator(special_angle);
+  const p3_half_mech_angle = normalize_radians(3 * adjusted_probe_angle - mechanical_angle / 2);
+  const rotate_p3_half_mech = rotator(-p3_half_mech_angle);
+  const counter_rotate_p3_half_mech = rotator(p3_half_mech_angle);
 
-  const [
-    p1_probe_d_current,
-    p1_probe_q_current
-  ] = rotate_p1_probe(x_current, y_current);
+  const n1_half_mech_angle = normalize_radians(-1 * adjusted_probe_angle + mechanical_angle / 2);
+  const rotate_n1_half_mech = rotator(-n1_half_mech_angle);
+  const counter_rotate_n1_half_mech = rotator(n1_half_mech_angle);
 
-  const [
-    p1_probe_d_resistive_voltage,
-    p1_probe_q_resistive_voltage
-  ] = rotate_p1_probe(x_resistive_voltage, y_resistive_voltage);
-
-  const [
-    p1_probe_d_inductance_voltage,
-    p1_probe_q_inductance_voltage
-  ] = rotate_p1_probe(x_inductance_voltage, y_inductance_voltage);
-
-
-  const [
-    n1_probe_d_inductance_saliency_voltage,
-    n1_probe_q_inductance_saliency_voltage
-  ] = rotate_n1_probe(x_inductance_saliency_voltage, y_inductance_saliency_voltage);
-
-  const [
-    p2_probe_d_hysteresis_voltage,
-    p2_probe_q_hysteresis_voltage
-  ] = rotate_p2_probe(x_hysteresis_loss_voltage, y_hysteresis_loss_voltage);
-
+  const [p1_probe_d_current, p1_probe_q_current] = rotate_p1_probe(x_current, y_current);
 
   const [p1_open_x_current, p1_open_y_current] = counter_rotate_p1(p1_open_d_current, p1_open_q_current);
 
@@ -320,7 +185,8 @@ export function parse_readout(bare_readout, previous_readout) {
 
   const [p3_open_x_current, p3_open_y_current] = counter_rotate_p3(p3_open_d_current, p3_open_q_current);
 
-  const [special_open_x_current, special_open_y_current] = counter_rotate_special(special_open_d_current, special_open_q_current);
+  const [p3_open_half_mech_x_current, p3_open_half_mech_y_current] = counter_rotate_p3_half_mech(p3_open_half_mech_d_current, p3_open_half_mech_q_current);
+  const [n1_open_half_mech_x_current, n1_open_half_mech_y_current] = counter_rotate_n1_half_mech(n1_open_half_mech_d_current, n1_open_half_mech_q_current);
 
   const x_residual = (
     x_current -
@@ -329,7 +195,9 @@ export function parse_readout(bare_readout, previous_readout) {
     p2_open_x_current -
     n3_open_x_current -
     p3_open_x_current -
-    special_open_x_current
+    p3_open_half_mech_x_current -
+    n1_open_half_mech_x_current -
+    emf_x_current
   );
 
   const y_residual = (
@@ -339,7 +207,9 @@ export function parse_readout(bare_readout, previous_readout) {
     p2_open_y_current -
     n3_open_y_current -
     p3_open_y_current -
-    special_open_y_current
+    p3_open_half_mech_y_current -
+    n1_open_half_mech_y_current -
+    emf_y_current
   );
 
   const [p1_open_d_current_from_n1, p1_open_q_current_from_n1] = rotate_p1_probe(n1_open_x_current, n1_open_y_current);
@@ -357,9 +227,11 @@ export function parse_readout(bare_readout, previous_readout) {
   const [p3_expected_d_current, p3_expected_q_current] = rotate_p3_probe(
     x_residual + p3_open_x_current, y_residual + p3_open_y_current);
 
-  const [special_expected_d_current, special_expected_q_current] = rotate_special_probe(
-    x_residual + special_open_x_current, y_residual + special_open_y_current);
+  const [p3_half_mech_expected_d_current, p3_half_mech_expected_q_current] = rotate_p3_half_mech(
+    x_residual + p3_open_half_mech_x_current, y_residual + p3_open_half_mech_y_current);
   
+  const [n1_half_mech_expected_d_current, n1_half_mech_expected_q_current] = rotate_n1_half_mech(
+    x_residual + n1_open_half_mech_x_current, y_residual + n1_open_half_mech_y_current);
 
   // Return the complete readout
   // ---------------------------
@@ -379,102 +251,69 @@ export function parse_readout(bare_readout, previous_readout) {
     motor_flags,
     // Reference readout in adc units
     ref_readout,
+    vcc_voltage,
+    
+    angle,
+    predicted_angle,
+    angle_adjustment,
+    rotor_speed,
+    rotations,
 
     // Readouts converted to physical dimensions
     x_current, y_current,
-    x_current_diff, y_current_diff,
     
     u_current, v_current, w_current, zero_current,
-
-
-    prev_u_current, prev_v_current, prev_w_current,
-    prev_x_current, prev_y_current,
-    prev_current_magnitude,
-    u_current_diff, v_current_diff, w_current_diff,
 
     u_pwm, v_pwm, w_pwm,
     u_drive_voltage, v_drive_voltage, w_drive_voltage,
     x_drive_voltage, y_drive_voltage,
     drive_voltage_angle, drive_voltage_angle_offset,
     drive_voltage_magnitude,
-    angle,
-    predicted_angle,
-    angle_adjustment,
-    rotor_speed,
-    vcc_voltage,
-    emf_voltage_angle, emf_voltage_angle_offset,
-    emf_angle_stdev,
-    emf_voltage_speed,
-    emf_voltage_magnitude, 
-    emf_magnitude_stdev,
-    emf_speed_constant,
-    emf_speed_constant_stdev,
-    x_emf_voltage, y_emf_voltage,
+    
+
     current_angle, current_angle_offset,
     current_magnitude,
-    target_current,
-    current_diff_angle,
-    current_diff_magnitude,
-    live_max_pwm,
     
-    battery_current,
+    live_max_pwm,
     total_power_average,
     resistive_power_average,
-    rotations,
+    battery_current,
 
-    emf_stable_magnitude,
     current_detected,
     emf_detected,
     emf_angle_fix,
     emf_fix,
+
     open_angle,
     open_speed,
     open_pwm,
-    closed_angle,
-    closed_pwm,
+    static_angle,
+    static_pwm,
 
-    // Calibration deduced voltages
-    x_resistive_voltage,
-    y_resistive_voltage,
-    x_inductance_voltage,
-    y_inductance_voltage,
-    x_inductance_saliency_voltage,
-    y_inductance_saliency_voltage,
-    x_hysteresis_loss_voltage,
-    y_hysteresis_loss_voltage,
-    x_voltage_error,
-    y_voltage_error,
-    voltage_error,
+    static_d_current,
+    static_q_current,
+    emf_x_current, emf_y_current,
+    x_residual,
+    y_residual,
 
-    resistance,
-    resistance_gradient,
-    inductance,
-    inductance_gradient,
-    inductance_saliency,
-    inductance_saliency_gradient,
-    hysteresis_loss,
-    hysteresis_loss_gradient,
-    saliency_angle,
-    hysteresis_angle,
+    residual_stdev,
+
+    emf_current_magnitude, 
+    emf_current_angle, emf_current_angle_offset,
+    emf_angle_stdev,
+    emf_speed,
 
     p1_open_d_current,
     p1_open_q_current,
     p1_probe_d_current,
     p1_probe_q_current,
-    p1_probe_d_resistive_voltage,
-    p1_probe_q_resistive_voltage,
-    p1_probe_d_inductance_voltage,
-    p1_probe_q_inductance_voltage,
-
     p1_open_d_current_from_n1,
     p1_open_q_current_from_n1,
     p1_expected_d_current,
     p1_expected_q_current,
+    
     n1_open_d_current,
     n1_open_q_current,
-    n1_probe_d_inductance_saliency_voltage,
-    n1_probe_q_inductance_saliency_voltage,
-
     n1_expected_d_current,
     n1_expected_q_current,
 
@@ -482,8 +321,6 @@ export function parse_readout(bare_readout, previous_readout) {
     p2_open_q_current,
     p2_expected_d_current,
     p2_expected_q_current,
-    p2_probe_d_hysteresis_voltage,
-    p2_probe_q_hysteresis_voltage,
 
     n3_open_d_current,
     n3_open_q_current,
@@ -495,12 +332,15 @@ export function parse_readout(bare_readout, previous_readout) {
     p3_expected_d_current,
     p3_expected_q_current,
 
-    special_open_d_current,
-    special_open_q_current,
-    special_expected_d_current,
-    special_expected_q_current,
-    x_residual,
-    y_residual,
+    p3_open_half_mech_d_current,
+    p3_open_half_mech_q_current,
+    p3_half_mech_expected_d_current,
+    p3_half_mech_expected_q_current,
+
+    n1_open_half_mech_x_current,
+    n1_open_half_mech_y_current,
+    n1_half_mech_expected_d_current,
+    n1_half_mech_expected_q_current,
   };
 }
 

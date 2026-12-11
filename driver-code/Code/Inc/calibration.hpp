@@ -71,11 +71,11 @@ static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout
     }
   }
 
-  const bool zero_speed = calibration_instance.target_speed == 0.0f;
-
+  
   // From now on we are definitely calibrating.
   calibration_instance.count += 1;
-
+  
+  // const bool zero_speed = calibration_instance.target_speed == 0.0f;
 
   // TODO: what to do about the checks, we can't edit the interrupt readout.
   // if(not std::isfinite(calibration_instance.resistance) or calibration_instance.resistance < minimum_resistance) {
@@ -91,55 +91,52 @@ static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout
   //   calibration_instance.hysteresis_loss = minimum_hysteresis_loss;
   // }
 
-  const float drive_voltage_square = square(readout.x_drive_voltage) + square(readout.y_drive_voltage);
-  calibration_instance.avg_square_voltage += (drive_voltage_square - calibration_instance.avg_square_voltage) * calibration_parameters.stats_ki;
+  // const float drive_voltage_square = square(readout.x_drive_voltage) + square(readout.y_drive_voltage);
+  // calibration_instance.avg_square_voltage += (drive_voltage_square - calibration_instance.avg_square_voltage) * calibration_parameters.stats_ki;
 
   
   calibration_instance.avg_square_current += (square_current - calibration_instance.avg_square_current) * calibration_parameters.stats_ki;
 
-  const float square_voltage_error = square(readout.x_voltage_error) + square(readout.y_voltage_error);
+  // const float square_voltage_error = square(readout.x_voltage_error) + square(readout.y_voltage_error);
   // The error is evolving during the optimization, we want to store the end-ish value after we've optimized our parameters.
-  calibration_instance.avg_square_error += (square_voltage_error - calibration_instance.avg_square_error) * calibration_parameters.stats_ki;
+  // calibration_instance.avg_square_error += (square_voltage_error - calibration_instance.avg_square_error) * calibration_parameters.stats_ki;
 
 
   // Count how often we see enough current to meaningfully calibrate resistance (we still have to do it, but we mark it as uncertain).
   calibration_instance.resistance_excitation_fraction += (readout.resistance_excited - calibration_instance.resistance_excitation_fraction) * calibration_parameters.stats_ki;
 
-  const float square_inductance = (square(readout.x_current_diff) + square(readout.y_current_diff)) * current_diff_to_voltage_units_square;
+  // const float square_inductance = (square(readout.x_current_diff) + square(readout.y_current_diff)) * current_diff_to_voltage_units_square;
 
   // Also track inductance excitation.
   calibration_instance.inductance_excitation_fraction += (readout.inductance_excited - calibration_instance.inductance_excitation_fraction) * calibration_parameters.stats_ki;
   
-  const float square_hysteresis = square_current * square_inductance * hysteresis_conversion_square;
+  // const float square_hysteresis = square_current * square_inductance * hysteresis_conversion_square;
   
   calibration_instance.hysteresis_excitation_fraction += (readout.hysteresis_excited - calibration_instance.hysteresis_excitation_fraction) * calibration_parameters.stats_ki;
 
 
 
   // Keep track of total unexplained variance.
-  const float gradients_dot = (
-    square_current * square(readout.resistance_gradient) +
-    square_inductance * (
-      square(readout.inductance_gradient) +
-      square(readout.inductance_saliency_gradient)
-    ) +
-    square_hysteresis * square(readout.hysteresis_loss_gradient)
-  );
+  // const float gradients_dot = (
+  //   square_current * square(readout.resistance_gradient) +
+  //   square_inductance * (
+  //     square(readout.inductance_gradient) +
+  //     square(readout.inductance_saliency_gradient)
+  //   ) +
+  //   square_hysteresis * square(readout.hysteresis_loss_gradient)
+  // );
 
-  calibration_instance.gradients_dot = ewma(calibration_instance.gradients_dot, gradients_dot, calibration_parameters.stats_ki);
+  // calibration_instance.gradients_dot = ewma(calibration_instance.gradients_dot, gradients_dot, calibration_parameters.stats_ki);
 
-  calibration_instance.resistance = readout.resistance;
-  calibration_instance.inductance = readout.inductance;
-  calibration_instance.inductance_saliency = readout.inductance_saliency;
-  calibration_instance.hysteresis_loss = readout.hysteresis_loss;
-  calibration_instance.saliency_angle = readout.saliency_angle;
-  calibration_instance.hysteresis_angle = readout.hysteresis_angle;
+  // calibration_instance.resistance = readout.resistance;
+  // calibration_instance.inductance = readout.inductance;
+  // calibration_instance.inductance_saliency = readout.inductance_saliency;
+  // calibration_instance.hysteresis_loss = readout.hysteresis_loss;
+  // calibration_instance.saliency_angle = readout.saliency_angle;
+  // calibration_instance.hysteresis_angle = readout.hysteresis_angle;
   
 
-  active_learning_rate = (
-    calibration_instance.learning_rate_multiplier * 
-    (zero_speed ? 1.0f : (faster_abs(calibration_instance.target_speed) * calibration_parameters.nominal_speed_inverse))
-  );
+
 
   // Check for stability
   // -------------------
@@ -148,30 +145,31 @@ static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout
   // If our gradients are aligned over many steps than we should increase the learning rate;
   // otherwise if the gradients are negative or below the expected variance we should lower
   // the learning rate and see if we can optimize more.
-  if(calibration_instance.gradients_dot > calibration_parameters.voltage_variance) {
-    calibration_instance.learning_rate_multiplier *= 1.f + calibration_parameters.multiplier_change;
-    if (calibration_instance.learning_rate_multiplier > calibration_instance.learning_rate_cap) {
-      calibration_instance.learning_rate_multiplier = calibration_instance.learning_rate_cap;
-      // Slowly decrease the cap to 1 so we don't get stuck oscillating at high error.
-      calibration_instance.learning_rate_cap = ewma(calibration_instance.learning_rate_cap, 1.0f, calibration_parameters.multiplier_cap_decay);
-    } else {
-      calibration_instance.learning_rate_cap = ewma(calibration_instance.learning_rate_cap, multiplier_maximum, calibration_parameters.multiplier_cap_decay);
-    }
-  } else {
-    calibration_instance.learning_rate_multiplier = max(calibration_instance.learning_rate_multiplier * (1.f - calibration_parameters.multiplier_change), multiplier_minimum);
-    calibration_instance.learning_rate_cap = ewma(calibration_instance.learning_rate_cap, multiplier_maximum, calibration_parameters.multiplier_cap_decay);
-  }
+  // if(calibration_instance.gradients_dot > calibration_parameters.voltage_variance) {
+  //   calibration_instance.learning_rate_multiplier *= 1.f + calibration_parameters.multiplier_change;
+  //   if (calibration_instance.learning_rate_multiplier > calibration_instance.learning_rate_cap) {
+  //     calibration_instance.learning_rate_multiplier = calibration_instance.learning_rate_cap;
+  //     // Slowly decrease the cap to 1 so we don't get stuck oscillating at high error.
+  //     calibration_instance.learning_rate_cap = ewma(calibration_instance.learning_rate_cap, 1.0f, calibration_parameters.multiplier_cap_decay);
+  //   } else {
+  //     calibration_instance.learning_rate_cap = ewma(calibration_instance.learning_rate_cap, multiplier_maximum, calibration_parameters.multiplier_cap_decay);
+  //   }
+  // } else {
+  //   calibration_instance.learning_rate_multiplier = max(calibration_instance.learning_rate_multiplier * (1.f - calibration_parameters.multiplier_change), multiplier_minimum);
+  //   calibration_instance.learning_rate_cap = ewma(calibration_instance.learning_rate_cap, multiplier_maximum, calibration_parameters.multiplier_cap_decay);
+  // }
 
   
-  // Periodically run checks then move on.
-  if (calibration_instance.count % calibration_stability_check_period == 0){
-    calibration_instance.stable = calibration_instance.learning_rate_multiplier < calibration_parameters.multiplier_stable_threshold;
-    calibration_instance.resistance_excited = calibration_instance.resistance_excitation_fraction > calibration_parameters.excitation_threshold;
-    calibration_instance.inductance_excited = calibration_instance.inductance_excitation_fraction > calibration_parameters.excitation_threshold;
-    calibration_instance.hysteresis_excited = calibration_instance.hysteresis_excitation_fraction > calibration_parameters.excitation_threshold;
-    if (calibration_parameters.advance_when_stable and calibration_instance.stable) {
-      return true;
-    }
-  }
+  // // Periodically run checks then move on.
+  // if (calibration_instance.count % calibration_stability_check_period == 0){
+  //   calibration_instance.stable = calibration_instance.learning_rate_multiplier < calibration_parameters.multiplier_stable_threshold;
+  //   calibration_instance.resistance_excited = calibration_instance.resistance_excitation_fraction > calibration_parameters.excitation_threshold;
+  //   calibration_instance.inductance_excited = calibration_instance.inductance_excitation_fraction > calibration_parameters.excitation_threshold;
+  //   calibration_instance.hysteresis_excited = calibration_instance.hysteresis_excitation_fraction > calibration_parameters.excitation_threshold;
+  //   if (calibration_parameters.advance_when_stable and calibration_instance.stable) {
+  //     return true;
+  //   }
+  // }
+  
   return false;
 }
