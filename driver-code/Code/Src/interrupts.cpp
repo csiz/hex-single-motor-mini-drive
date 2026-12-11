@@ -256,7 +256,9 @@ void ADC1_2_IRQHandler(void){
     const int32_t p1_angle = readout.open_angle - static_cast<int32_t>(0.5f * readout.open_speed);
     // const int32_t n1_angle = -p1_angle;
     const int32_t p2_angle = 2 * p1_angle;
-    const int32_t n3_angle = -3 * p1_angle;
+    const int32_t p3_angle = 3 * p1_angle;
+    const int32_t n3_angle = -p3_angle;
+    readout.special_angle += static_cast<int32_t>(2.7142857f * readout.open_speed);
 
     const float p1_sin = get_sin(p1_angle);
     const float p1_cos = get_cos(p1_angle);
@@ -266,24 +268,10 @@ void ADC1_2_IRQHandler(void){
     const float p2_cos = get_cos(p2_angle);
     const float n3_sin = get_sin(n3_angle);
     const float n3_cos = get_cos(n3_angle);
-
-
-    const auto [p1_open_d_drive_voltage, p1_open_q_drive_voltage] = counter_rotate(
-        readout.x_drive_voltage,
-        readout.y_drive_voltage,
-        p1_cos,
-        p1_sin
-    );
-    readout.p1_open_d_drive_voltage = open_is_probing * ewma(
-        readout.p1_open_d_drive_voltage,
-        p1_open_d_drive_voltage,
-        resistance_ki
-    );
-    readout.p1_open_q_drive_voltage = open_is_probing * ewma(
-        readout.p1_open_q_drive_voltage,
-        p1_open_q_drive_voltage,
-        resistance_ki
-    );
+    const float p3_sin = -n3_sin;
+    const float p3_cos = n3_cos;
+    const float special_sin = get_sin(readout.special_angle);
+    const float special_cos = get_cos(readout.special_angle);
 
     const auto [p1_open_x_current, p1_open_y_current] = rotate(
         readout.p1_open_d_current,
@@ -313,19 +301,37 @@ void ADC1_2_IRQHandler(void){
         n3_sin
     );
 
+    const auto [p3_open_x_current, p3_open_y_current] = rotate(
+        readout.p3_open_d_current,
+        readout.p3_open_q_current,
+        p3_cos,
+        p3_sin
+    );
+
+    const auto [special_open_x_current, special_open_y_current] = rotate(
+        readout.special_open_d_current,
+        readout.special_open_q_current,
+        special_cos,
+        special_sin
+    );
+
     const float x_residual = (
         readout.x_current -
         p1_open_x_current -
         n1_open_x_current -
         p2_open_x_current -
-        n3_open_x_current
+        n3_open_x_current -
+        p3_open_x_current -
+        special_open_x_current
     );
     const float y_residual = (
         readout.y_current -
         p1_open_y_current -
         n1_open_y_current -
         p2_open_y_current -
-        n3_open_y_current
+        n3_open_y_current -
+        p3_open_y_current -
+        special_open_y_current
     );
 
     const auto [p1_open_d_current, p1_open_q_current] = counter_rotate(
@@ -397,6 +403,39 @@ void ADC1_2_IRQHandler(void){
         even_slower_ki
     );
 
+    const auto [p3_open_d_current, p3_open_q_current] = counter_rotate(
+        x_residual + p3_open_x_current,
+        y_residual + p3_open_y_current,
+        p3_cos,
+        p3_sin
+    );
+    readout.p3_open_d_current = ewma(
+        readout.p3_open_d_current,
+        open_is_probing * p3_open_d_current,
+        hysteresis_ki
+    );
+    readout.p3_open_q_current = ewma(
+        readout.p3_open_q_current,
+        open_is_probing * p3_open_q_current,
+        hysteresis_ki
+    );
+
+    const auto [special_open_d_current, special_open_q_current] = counter_rotate(
+        x_residual + special_open_x_current,
+        y_residual + special_open_y_current,
+        special_cos,
+        special_sin
+    );
+    readout.special_open_d_current = ewma(
+        readout.special_open_d_current,
+        open_is_probing * special_open_d_current,
+        hysteresis_ki
+    );
+    readout.special_open_q_current = ewma(
+        readout.special_open_q_current,
+        open_is_probing * special_open_q_current,
+        hysteresis_ki
+    );
 
 
     // We can't calibrate this one because we have to do it for steady state while also changing the frequency.

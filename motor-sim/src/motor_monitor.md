@@ -1401,7 +1401,41 @@ const plot_rotating_with_n3_probe_angle = plot_lines({
     {y: "n3_expected_q_current", label: "Expected Q Current", color: d3.color(colors_categories[5]).darker(1)},
   ],
   curve,
-})
+});
+
+const plot_rotating_with_p3_probe_angle = plot_lines({
+  subtitle: "Rotating Frame (+3 omega_probe)",
+  description: "D and Q axis voltages.",
+  width: 1200, height: 400,
+  x: "time",
+  x_label: "Time (ms)",
+  y_label: "Current",
+  channels: [
+    {y: "p3_open_d_current", label: "D Open Current", color: colors_categories[4]},
+    {y: "p3_open_q_current", label: "Q Open Current", color: colors_categories[5]},
+    {y: "p3_expected_d_current", label: "Expected D Current", color: d3.color(colors_categories[4]).darker(1)},
+    {y: "p3_expected_q_current", label: "Expected Q Current", color: d3.color(colors_categories[5]).darker(1)},
+  ],
+  curve,
+});
+
+const plot_rotating_with_special_probe_angle = plot_lines({
+  subtitle: "Rotating Frame (+3 - 2/7 omega_probe)",
+  description: "D and Q axis voltages.",
+  width: 1200, height: 400,
+  x: "time",
+  x_label: "Time (ms)",
+  y_label: "Current",
+  channels: [
+    {y: "special_open_d_current", label: "D Open Current", color: colors_categories[4]},
+    {y: "special_open_q_current", label: "Q Open Current", color: colors_categories[5]},
+    {y: "special_expected_d_current", label: "Expected D Current", color: d3.color(colors_categories[4]).darker(1)},
+    {y: "special_expected_q_current", label: "Expected Q Current", color: d3.color(colors_categories[5]).darker(1)},
+    {y: "x_residual", label: "X Residual", color: colors_categories[4]},
+    {y: "y_residual", label: "Y Residual", color: colors_categories[5]},
+  ],
+  curve,
+});
 
 const monitoring_plots = {
   plot_power,
@@ -1428,6 +1462,8 @@ const monitoring_plots = {
   plot_rotating_with_n1_probe_angle,
   plot_rotating_with_p2_probe_angle,
   plot_rotating_with_n3_probe_angle,
+  plot_rotating_with_p3_probe_angle,
+  plot_rotating_with_special_probe_angle,
 };
 
 autosave_inputs(monitoring_plots);

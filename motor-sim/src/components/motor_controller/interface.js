@@ -128,8 +128,6 @@ export function parse_readout(bare_readout, previous_readout) {
   const drive_voltage_angle_offset = normalize_radians(drive_voltage_angle - predicted_angle);
 
 
-  const p1_open_d_drive_voltage = bare_readout.p1_open_d_drive_voltage / VOLTAGE_UNITS_PER_VOLT;
-  const p1_open_q_drive_voltage = bare_readout.p1_open_q_drive_voltage / VOLTAGE_UNITS_PER_VOLT;
   const p1_open_d_current = bare_readout.p1_open_d_current / CURRENT_UNITS_PER_AMP;
   const p1_open_q_current = bare_readout.p1_open_q_current / CURRENT_UNITS_PER_AMP;
   const n1_open_d_current = bare_readout.n1_open_d_current / CURRENT_UNITS_PER_AMP;
@@ -138,6 +136,11 @@ export function parse_readout(bare_readout, previous_readout) {
   const p2_open_q_current = bare_readout.p2_open_q_current / CURRENT_UNITS_PER_AMP;
   const n3_open_d_current = bare_readout.n3_open_d_current / CURRENT_UNITS_PER_AMP;
   const n3_open_q_current = bare_readout.n3_open_q_current / CURRENT_UNITS_PER_AMP;
+  const p3_open_d_current = bare_readout.p3_open_d_current / CURRENT_UNITS_PER_AMP;
+  const p3_open_q_current = bare_readout.p3_open_q_current / CURRENT_UNITS_PER_AMP;
+  const special_angle = angle_units_to_radians(bare_readout.special_angle);
+  const special_open_d_current = bare_readout.special_open_d_current / CURRENT_UNITS_PER_AMP;
+  const special_open_q_current = bare_readout.special_open_q_current / CURRENT_UNITS_PER_AMP;
 
   // Additional computations
   // -----------------------
@@ -267,6 +270,18 @@ export function parse_readout(bare_readout, previous_readout) {
     open_angle - 1.5 * rotations_per_millisecond_to_radians_per_cycle(open_speed));
 
   const rotate_p1_probe = rotator(-adjusted_probe_angle);
+  const counter_rotate_p1 = rotator(adjusted_probe_angle);
+  const rotate_n1_probe = rotator(adjusted_probe_angle);
+  const counter_rotate_n1 = rotator(-adjusted_probe_angle);
+  const rotate_p2_probe = rotator(-2 * adjusted_probe_angle);
+  const counter_rotate_p2 = rotator(2 * adjusted_probe_angle);
+  const rotate_n3_probe = rotator(3 * adjusted_probe_angle);
+  const counter_rotate_n3 = rotator(-3 * adjusted_probe_angle);
+  const rotate_p3_probe = rotator(-3 * adjusted_probe_angle);
+  const counter_rotate_p3 = rotator(3 * adjusted_probe_angle);
+
+  const rotate_special_probe = rotator(special_angle);
+  const counter_rotate_special = rotator(special_angle);
 
   const [
     p1_probe_d_current,
@@ -283,40 +298,38 @@ export function parse_readout(bare_readout, previous_readout) {
     p1_probe_q_inductance_voltage
   ] = rotate_p1_probe(x_inductance_voltage, y_inductance_voltage);
 
-  const rotate_n1_probe = rotator(adjusted_probe_angle);
 
   const [
     n1_probe_d_inductance_saliency_voltage,
     n1_probe_q_inductance_saliency_voltage
   ] = rotate_n1_probe(x_inductance_saliency_voltage, y_inductance_saliency_voltage);
 
-  const rotate_p2_probe = rotator(-2 * adjusted_probe_angle);
-
   const [
     p2_probe_d_hysteresis_voltage,
     p2_probe_q_hysteresis_voltage
   ] = rotate_p2_probe(x_hysteresis_loss_voltage, y_hysteresis_loss_voltage);
 
-  const rotate_n3_probe = rotator(3 * adjusted_probe_angle);
 
-  const counter_rotate_p1 = rotator(adjusted_probe_angle);
   const [p1_open_x_current, p1_open_y_current] = counter_rotate_p1(p1_open_d_current, p1_open_q_current);
 
-  const counter_rotate_n1 = rotator(-adjusted_probe_angle);
   const [n1_open_x_current, n1_open_y_current] = counter_rotate_n1(n1_open_d_current, n1_open_q_current);
 
-  const counter_rotate_p2 = rotator(2 * adjusted_probe_angle);
   const [p2_open_x_current, p2_open_y_current] = counter_rotate_p2(p2_open_d_current, p2_open_q_current);
 
-  const counter_rotate_n3 = rotator(-3 * adjusted_probe_angle);
   const [n3_open_x_current, n3_open_y_current] = counter_rotate_n3(n3_open_d_current, n3_open_q_current);
+
+  const [p3_open_x_current, p3_open_y_current] = counter_rotate_p3(p3_open_d_current, p3_open_q_current);
+
+  const [special_open_x_current, special_open_y_current] = counter_rotate_special(special_open_d_current, special_open_q_current);
 
   const x_residual = (
     x_current -
     p1_open_x_current -
     n1_open_x_current -
     p2_open_x_current -
-    n3_open_x_current
+    n3_open_x_current -
+    p3_open_x_current -
+    special_open_x_current
   );
 
   const y_residual = (
@@ -324,7 +337,9 @@ export function parse_readout(bare_readout, previous_readout) {
     p1_open_y_current -
     n1_open_y_current -
     p2_open_y_current -
-    n3_open_y_current
+    n3_open_y_current -
+    p3_open_y_current -
+    special_open_y_current
   );
 
   const [p1_open_d_current_from_n1, p1_open_q_current_from_n1] = rotate_p1_probe(n1_open_x_current, n1_open_y_current);
@@ -338,6 +353,13 @@ export function parse_readout(bare_readout, previous_readout) {
     x_residual + p2_open_x_current, y_residual + p2_open_y_current);
   const [n3_expected_d_current, n3_expected_q_current] = rotate_n3_probe(
     x_residual + n3_open_x_current, y_residual + n3_open_y_current);
+
+  const [p3_expected_d_current, p3_expected_q_current] = rotate_p3_probe(
+    x_residual + p3_open_x_current, y_residual + p3_open_y_current);
+
+  const [special_expected_d_current, special_expected_q_current] = rotate_special_probe(
+    x_residual + special_open_x_current, y_residual + special_open_y_current);
+  
 
   // Return the complete readout
   // ---------------------------
@@ -435,8 +457,6 @@ export function parse_readout(bare_readout, previous_readout) {
     saliency_angle,
     hysteresis_angle,
 
-    p1_open_d_drive_voltage,
-    p1_open_q_drive_voltage,
     p1_open_d_current,
     p1_open_q_current,
     p1_probe_d_current,
@@ -450,7 +470,6 @@ export function parse_readout(bare_readout, previous_readout) {
     p1_open_q_current_from_n1,
     p1_expected_d_current,
     p1_expected_q_current,
-
     n1_open_d_current,
     n1_open_q_current,
     n1_probe_d_inductance_saliency_voltage,
@@ -470,6 +489,18 @@ export function parse_readout(bare_readout, previous_readout) {
     n3_open_q_current,
     n3_expected_d_current,
     n3_expected_q_current,
+
+    p3_open_d_current,
+    p3_open_q_current,
+    p3_expected_d_current,
+    p3_expected_q_current,
+
+    special_open_d_current,
+    special_open_q_current,
+    special_expected_d_current,
+    special_expected_q_current,
+    x_residual,
+    y_residual,
   };
 }
 

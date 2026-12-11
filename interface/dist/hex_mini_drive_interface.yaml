@@ -421,12 +421,6 @@ definitions:
         type: int32
         doc: Instantaneous angle of the drive vector.
       
-      p1_open_d_drive_voltage:
-        type: float32
-        doc: Open loop D drive voltage; we track this average the same as those below for reference.
-      p1_open_q_drive_voltage:
-        type: float32
-        doc: Open loop Q drive voltage; we track this average the same as those below for reference.
       p1_open_d_current:
         type: float32
         doc: Open loop D current rotating with open loop drive.
@@ -451,6 +445,22 @@ definitions:
       n3_open_q_current:
         type: float32
         doc: Open loop Q current rotating at three times the negative speed of open loop drive.
+      p3_open_d_current:
+        type: float32
+        doc: Open loop D current rotating at three times the speed of open loop drive.
+      p3_open_q_current:
+        type: float32
+        doc: Open loop Q current rotating at three times the speed of open loop drive.
+      special_angle:
+        type: int32
+        doc: Special angle for tracking 3-2/7 open loop drive speed.
+      special_open_d_current:
+        type: float32
+        doc: Open loop D current rotating at four times the speed of open loop drive.
+      special_open_q_current:
+        type: float32
+        doc: Open loop Q current rotating at four times the speed of open loop drive.
+
 
   StreamReadouts:
     doc: |
