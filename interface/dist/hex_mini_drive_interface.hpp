@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.236.0";
+constexpr char const* VERSION_STRING = "0.238.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -202,6 +202,16 @@ struct Readout {
   // readouts as seen by the amplifier. The phase readouts are relative to this voltage
   // so if this is quite noisy then the phases will also be noisy. We must track it!
   int16_t ref_readout;
+  // Instantaneous VCC voltage readout (ADC value); from resistance divider.
+  float vcc_voltage;
+  // Integrated number of EMF deduced rotor angle rotations since startup.
+  int32_t rotations;
+  // Best estimate for the rotor magnetic angle; after updating.
+  int32_t angle;
+  // Rotor magnetic angle that was used to calculate the readout.
+  int32_t predicted_angle;
+  // Best estimate for the rotor magnetic angular speed.
+  float rotor_speed;
   // The PWM voltage on the x axis.
   float x_drive_voltage;
   // The PWM voltage for the y axis.
@@ -220,16 +230,6 @@ struct Readout {
   float x_voltage_error;
   // Error in y voltage.
   float y_voltage_error;
-  // Integrated number of EMF deduced rotor angle rotations since startup.
-  int32_t rotations;
-  // Best estimate for the rotor magnetic angle.
-  int32_t angle;
-  // Rotor magnetic angle that was used to calculate the readout.
-  int32_t predicted_angle;
-  // Best estimate for the rotor magnetic angular speed.
-  float angular_speed;
-  // Instantaneous VCC voltage readout (ADC value); from resistance divider.
-  float vcc_voltage;
   // Angle of the EMF voltage vector.
   int32_t emf_voltage_angle;
   // EMF voltage magnitude. The EMF is always along the beta direction, but we can have 
@@ -240,7 +240,7 @@ struct Readout {
   // Variance of the EMF voltage error, we can use it to determine when EMF is detected.
   float emf_voltage_variance;
   // Angular speed of the EMF voltage vector.
-  float emf_voltage_angular_speed;
+  float emf_voltage_speed;
   // Variance of the EMF angle; used to determine if the EMF angle is too noisy to update.
   float emf_angle_variance;
   // A slower varying estimate of the EMF voltage magnitude.
@@ -356,6 +356,16 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 2;
   write_int16(buffer + offset, value.ref_readout);;
   offset += 2;
+  write_float32(buffer + offset, value.vcc_voltage);;
+  offset += 4;
+  write_int32(buffer + offset, value.rotations);;
+  offset += 4;
+  write_int32(buffer + offset, value.angle);;
+  offset += 4;
+  write_int32(buffer + offset, value.predicted_angle);;
+  offset += 4;
+  write_float32(buffer + offset, value.rotor_speed);;
+  offset += 4;
   write_float32(buffer + offset, value.x_drive_voltage);;
   offset += 4;
   write_float32(buffer + offset, value.y_drive_voltage);;
@@ -374,23 +384,13 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 4;
   write_float32(buffer + offset, value.y_voltage_error);;
   offset += 4;
-  write_int32(buffer + offset, value.rotations);;
-  offset += 4;
-  write_int32(buffer + offset, value.angle);;
-  offset += 4;
-  write_int32(buffer + offset, value.predicted_angle);;
-  offset += 4;
-  write_float32(buffer + offset, value.angular_speed);;
-  offset += 4;
-  write_float32(buffer + offset, value.vcc_voltage);;
-  offset += 4;
   write_int32(buffer + offset, value.emf_voltage_angle);;
   offset += 4;
   write_float32(buffer + offset, value.emf_voltage_magnitude);;
   offset += 4;
   write_float32(buffer + offset, value.emf_voltage_variance);;
   offset += 4;
-  write_float32(buffer + offset, value.emf_voltage_angular_speed);;
+  write_float32(buffer + offset, value.emf_voltage_speed);;
   offset += 4;
   write_float32(buffer + offset, value.emf_angle_variance);;
   offset += 4;
@@ -502,6 +502,16 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   offset += 2;
   result.ref_readout = read_int16(buffer + offset);
   offset += 2;
+  result.vcc_voltage = read_float32(buffer + offset);
+  offset += 4;
+  result.rotations = read_int32(buffer + offset);
+  offset += 4;
+  result.angle = read_int32(buffer + offset);
+  offset += 4;
+  result.predicted_angle = read_int32(buffer + offset);
+  offset += 4;
+  result.rotor_speed = read_float32(buffer + offset);
+  offset += 4;
   result.x_drive_voltage = read_float32(buffer + offset);
   offset += 4;
   result.y_drive_voltage = read_float32(buffer + offset);
@@ -520,23 +530,13 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   offset += 4;
   result.y_voltage_error = read_float32(buffer + offset);
   offset += 4;
-  result.rotations = read_int32(buffer + offset);
-  offset += 4;
-  result.angle = read_int32(buffer + offset);
-  offset += 4;
-  result.predicted_angle = read_int32(buffer + offset);
-  offset += 4;
-  result.angular_speed = read_float32(buffer + offset);
-  offset += 4;
-  result.vcc_voltage = read_float32(buffer + offset);
-  offset += 4;
   result.emf_voltage_angle = read_int32(buffer + offset);
   offset += 4;
   result.emf_voltage_magnitude = read_float32(buffer + offset);
   offset += 4;
   result.emf_voltage_variance = read_float32(buffer + offset);
   offset += 4;
-  result.emf_voltage_angular_speed = read_float32(buffer + offset);
+  result.emf_voltage_speed = read_float32(buffer + offset);
   offset += 4;
   result.emf_angle_variance = read_float32(buffer + offset);
   offset += 4;
@@ -1367,7 +1367,7 @@ struct ControlParameters {
   // Duration of an angle probing sweep for HFI (the full probe has 4 sweeps).
   uint32_t angle_probing_sweep_duration;
   // Angular speed used for HFI probing (in integer angle units per pwm cycle).
-  int32_t angle_probing_angular_speed;
+  int32_t angle_probing_speed;
   // Minimum VCC voltage for the MOSFETs (including the MOSFET driver) to work properly. We may
   // also set this as the minimum battery voltage to not damage the Li-ion battery pack.
   float vcc_undervoltage;
@@ -1400,7 +1400,7 @@ struct ControlParameters {
   // the maximum reliable angular speed variance. It also determines how fast we probe
   // for EMF when HFI is disabled and we must rely on spinning the motor to generate a
   // detectable EMF signal.
-  float emf_min_angular_speed;
+  float emf_min_speed;
   // When we detect incosistent EMF measurements (static EMF or high correlation with
   // the drive voltage) we need to re-enable calibration in order to isolate differing
   // resistance or inductance from the observed EMF measurements. We use a counter for
@@ -1448,7 +1448,7 @@ static inline void write_ControlParameters(uint8_t * buffer, ControlParameters c
   offset += 4;
   write_uint32(buffer + offset, value.angle_probing_sweep_duration);;
   offset += 4;
-  write_int32(buffer + offset, value.angle_probing_angular_speed);;
+  write_int32(buffer + offset, value.angle_probing_speed);;
   offset += 4;
   write_float32(buffer + offset, value.vcc_undervoltage);;
   offset += 4;
@@ -1474,7 +1474,7 @@ static inline void write_ControlParameters(uint8_t * buffer, ControlParameters c
   offset += 4;
   write_float32(buffer + offset, value.angle_from_hysteresis_ki);;
   offset += 4;
-  write_float32(buffer + offset, value.emf_min_angular_speed);;
+  write_float32(buffer + offset, value.emf_min_speed);;
   offset += 4;
   write_int32(buffer + offset, value.emf_uncertainty_threshold);;
   offset += 4;
@@ -1522,7 +1522,7 @@ static inline ControlParameters read_ControlParameters(uint8_t const* buffer) {
   offset += 4;
   result.angle_probing_sweep_duration = read_uint32(buffer + offset);
   offset += 4;
-  result.angle_probing_angular_speed = read_int32(buffer + offset);
+  result.angle_probing_speed = read_int32(buffer + offset);
   offset += 4;
   result.vcc_undervoltage = read_float32(buffer + offset);
   offset += 4;
@@ -1548,7 +1548,7 @@ static inline ControlParameters read_ControlParameters(uint8_t const* buffer) {
   offset += 4;
   result.angle_from_hysteresis_ki = read_float32(buffer + offset);
   offset += 4;
-  result.emf_min_angular_speed = read_float32(buffer + offset);
+  result.emf_min_speed = read_float32(buffer + offset);
   offset += 4;
   result.emf_uncertainty_threshold = read_int32(buffer + offset);
   offset += 4;

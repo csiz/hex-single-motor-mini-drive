@@ -72,14 +72,14 @@ export function parse_readout(bare_readout, previous_readout) {
   const angle = angle_units_to_radians(bare_readout.angle);
   const predicted_angle = angle_units_to_radians(bare_readout.predicted_angle);
   const angle_adjustment = normalize_radians(angle - predicted_angle);
-  const angular_speed = speed_units_to_rotations_per_millisecond(bare_readout.angular_speed);
+  const rotor_speed = speed_units_to_rotations_per_millisecond(bare_readout.rotor_speed);
   const vcc_voltage = bare_readout.vcc_voltage / VOLTAGE_UNITS_PER_VOLT;
 
   const emf_voltage_angle = angle_units_to_radians(bare_readout.emf_voltage_angle);
   
   const emf_voltage_magnitude = bare_readout.emf_voltage_magnitude / VOLTAGE_UNITS_PER_VOLT;
   const emf_magnitude_stdev = Math.sqrt(bare_readout.emf_voltage_variance) / VOLTAGE_UNITS_PER_VOLT;
-  const emf_voltage_angular_speed = speed_units_to_rotations_per_millisecond(bare_readout.emf_voltage_angular_speed);
+  const emf_voltage_speed = speed_units_to_rotations_per_millisecond(bare_readout.emf_voltage_speed);
   const emf_angle_stdev = angle_units_to_radians(Math.sqrt(bare_readout.emf_angle_variance));
 
   const x_drive_voltage = bare_readout.x_drive_voltage / VOLTAGE_UNITS_PER_VOLT;
@@ -400,11 +400,11 @@ export function parse_readout(bare_readout, previous_readout) {
     angle,
     predicted_angle,
     angle_adjustment,
-    angular_speed,
+    rotor_speed,
     vcc_voltage,
     emf_voltage_angle, emf_voltage_angle_offset,
     emf_angle_stdev,
-    emf_voltage_angular_speed,
+    emf_voltage_speed,
     emf_voltage_magnitude, 
     emf_magnitude_stdev,
     emf_speed_constant,

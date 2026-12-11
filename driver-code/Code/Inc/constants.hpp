@@ -488,7 +488,7 @@ const hex_mini_drive::ControlParameters default_control_parameters = {
     .angle_probing_interval = 0.010f * pwm_cycles_per_second,
     .angle_probing_pwm = 48.0f,
     .angle_probing_sweep_duration = 48,
-    .angle_probing_angular_speed = angle_base / 12,
+    .angle_probing_speed = angle_base / 12,
 
     .vcc_undervoltage = 8.0f * hex_mini_drive::VOLTAGE_UNITS_PER_VOLT,
     .max_resistive_power = 16.0f,
@@ -507,7 +507,7 @@ const hex_mini_drive::ControlParameters default_control_parameters = {
     .angle_from_saliency_ki = std::pow(2, -4),
     .angle_from_hysteresis_ki = std::pow(2, -6),
 
-    .emf_min_angular_speed = 25.f * angle_base / static_cast<float>(pwm_cycles_per_second),
+    .emf_min_speed = 25.f * angle_base / static_cast<float>(pwm_cycles_per_second),
     .emf_uncertainty_threshold = 256,
 
     .torque_control_ki = 1.0f * amps_per_current_units,

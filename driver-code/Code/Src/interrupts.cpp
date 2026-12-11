@@ -173,7 +173,7 @@ void ADC1_2_IRQHandler(void){
     set_cordic(readout.x_drive_voltage, readout.y_drive_voltage);
 
     // Cast the angle speed to angle units per pwm cycle.
-    const int32_t angle_traversed = readout.angular_speed;
+    const int32_t angle_traversed = readout.rotor_speed;
 
     // Predict the position; keeping track of fractional angles at the same resolution as
     // the speed. By our definition the time unit is 1 per cycle; so the angle spanned by 
@@ -595,8 +595,8 @@ void ADC1_2_IRQHandler(void){
 
     // Note that the sliding mode emf observer is based on the rotor angular_speed, so we are free to update the emf angular speed
     // estimate independently. We update it all the time so we can calculate the baseline variance for the angular speed.
-    readout.emf_voltage_angular_speed = ewma(
-        readout.emf_voltage_angular_speed,
+    readout.emf_voltage_speed = ewma(
+        readout.emf_voltage_speed,
         static_cast<int32_t>(emf_angle_fix) * (emf_angle_error + angle_traversed),
         control_parameters.loop_slow_ki
     );
@@ -626,7 +626,7 @@ void ADC1_2_IRQHandler(void){
     // magnitude changes much more slowly despite being optimized with the same learning rate.
 
     const float predicted_emf_speed_constant = (
-        (readout.emf_voltage_angular_speed * emf_speed_constant_conversion_inverse) / 
+        (readout.emf_voltage_speed * emf_speed_constant_conversion_inverse) / 
         (readout.emf_stable_magnitude + voltage_output_stdev)
     );
 
@@ -667,8 +667,8 @@ void ADC1_2_IRQHandler(void){
     readout.angle = readout.predicted_angle + angle_adjustment;
 
     // Calculate the rotor speed as a low pass of the detected emf speed., but decay to 0 on loss of EMF certainty.
-    readout.angular_speed = ewma(
-        readout.angular_speed,
+    readout.rotor_speed = ewma(
+        readout.rotor_speed,
         emf_fix * (readout.emf_speed_constant * emf_speed_constant_conversion * readout.emf_voltage_magnitude),
         control_parameters.angle_from_emf_ki
     );
@@ -887,7 +887,7 @@ void ADC1_2_IRQHandler(void){
     // Adjust the actual speed based on the target direction (it's cheaper to reuse
     // the target_sign this way than to compute the absolute speed, it also
     // gives us the correct distance in speed units betwen target and actual speed).
-    const float sign_adjusted_speed = readout.angular_speed * target_sign;
+    const float sign_adjusted_speed = readout.rotor_speed * target_sign;
     // Use the sign of the target speed to determine the direction of the angle offset.
     readout.target_angle_offset = quarter_circle * target_sign;
         
@@ -907,7 +907,7 @@ void ADC1_2_IRQHandler(void){
     
     // Target the sign adjusted angle_value normally.
     readout.closed_angle += static_cast<int32_t>(
-        readout.angular_speed + 
+        readout.rotor_speed + 
         target_angle_error * control_parameters.lead_angle_control_ki
     );
     
@@ -928,7 +928,7 @@ void ADC1_2_IRQHandler(void){
     //     // the back EMF harder.
     //     active_pwm = clip_to(0, live_max_pwm, active_pwm - pwm_current_adjustment);
     //     // Target the mirror current angle if breaking.
-    //     active_angle += static_cast<int32_t>(readout.angular_speed + (
+    //     active_angle += static_cast<int32_t>(readout.rotor_speed + (
     //         (target_angle_offset - current_angle_offset + half_circle) * 
     //         control_parameters.lead_angle_control_ki
     //     ));

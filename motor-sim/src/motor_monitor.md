@@ -685,7 +685,7 @@ function get_average_position(){
 
   return Math.round(d3.mean(valid_ports, ({data}) => {
     const last_readout = _.last(data);
-    return last_readout.rotations + last_readout.angular_speed / 360 * shared_prediction_millis;
+    return last_readout.rotations + last_readout.rotor_speed / 360 * shared_prediction_millis;
   }));
 }
 
@@ -1058,8 +1058,8 @@ const plot_speed = plot_lines({
   y_label: "Angular Speed (rotations/ms)",
   channels: [
     {y: "open_speed", label: "Open Speed", color: d3.color(colors_categories[2]).brighter(1)},
-    {y: "angular_speed", label: "Magnet Angular Speed", color: colors.angular_speed},
-    {y: "emf_voltage_angular_speed", label: "EMF Voltage Angular Speed", color: colors.voltage_angle},
+    {y: "rotor_speed", label: "Magnet Angular Speed", color: colors.angular_speed},
+    {y: "emf_voltage_speed", label: "EMF Voltage Angular Speed", color: colors.voltage_angle},
     {y: "emf_angle_stdev", label: "EMF Angle stdev", color: colors.angle_driven},
     {y: (d)=> d.emf_angle_fix * d.emf_angle_stdev, label: "EMF Angle stdev (fixed)", color: d3.color(colors.angle_driven).brighter(1)},
     {y: "emf_speed_constant", label: "EMF Speed Constant", color: colors_categories[5]},
@@ -1879,7 +1879,7 @@ const control_parameters_input = Object.fromEntries(
       label: "Angle Probing Sweep Duration",
       description: "Duration of the sweep during angle probing."
     }],
-    ["angle_probing_angular_speed", {
+    ["angle_probing_speed", {
       label: "Angle Probing Angular Speed",
       description: "Angular speed used during angle probing."
     }],
@@ -1931,7 +1931,7 @@ const control_parameters_input = Object.fromEntries(
       label: "Angle from Hysteresis KI",
       description: "Integral gain for angle from hysteresis."
     }],
-    ["emf_min_angular_speed", {
+    ["emf_min_speed", {
       label: "EMF Minimum Angular Speed",
       description: `Minimum detectable angular speed for EMF detection. This value also determines
         the maximum reliable angular speed variance. It also determines how fast we probe
