@@ -219,20 +219,13 @@ void ADC1_2_IRQHandler(void){
     const float resistance_ki = calibration_parameters.resistance_ki;
     const float inductance_saliency_ki = calibration_parameters.inductance_saliency_ki;
     const float hysteresis_ki = calibration_parameters.hysteresis_loss_ki;
-    const float even_slower_ki = hysteresis_ki * 0.25f;
-
 
     // Our equations seem to be better aligned to the drive voltage angle one and a half steps ahead.
     const int32_t p1_angle = readout.open_angle - static_cast<int32_t>(0.5f * readout.open_speed);
-    const int32_t n1_angle = -p1_angle;
+    // const int32_t n1_angle = -p1_angle;
     const int32_t p2_angle = 2 * p1_angle;
     const int32_t p3_angle = 3 * p1_angle;
-    const int32_t n3_angle = -p3_angle;
-    const int32_t half_mech_angle = 0.5f * readout.mechanical_angle;
-    const int32_t p3_half_mech_angle = p3_angle - half_mech_angle;
-    const int32_t n1_half_mech_angle = n1_angle + half_mech_angle;
 
-    
     const int32_t predicted_emf_current_angle = readout.emf_current_angle + angle_traversed;
 
     const float cos_emf = get_cos(predicted_emf_current_angle);
@@ -244,14 +237,8 @@ void ADC1_2_IRQHandler(void){
     const float n1_cos = p1_cos;
     const float p2_sin = get_sin(p2_angle);
     const float p2_cos = get_cos(p2_angle);
-    const float n3_sin = get_sin(n3_angle);
-    const float n3_cos = get_cos(n3_angle);
-    const float p3_sin = -n3_sin;
-    const float p3_cos = n3_cos;
-    const float p3_half_mech_sin = get_sin(p3_half_mech_angle);
-    const float p3_half_mech_cos = get_cos(p3_half_mech_angle);
-    const float n1_half_mech_sin = get_sin(n1_half_mech_angle);
-    const float n1_half_mech_cos = get_cos(n1_half_mech_angle);
+    const float p3_sin = get_sin(p3_angle);
+    const float p3_cos = get_cos(p3_angle);
 
     // TODO: need to also add the static frame when there's static_pwm.
 
@@ -276,32 +263,11 @@ void ADC1_2_IRQHandler(void){
         p2_sin
     );
 
-    const auto [n3_open_x_current, n3_open_y_current] = rotate(
-        readout.n3_open_d_current,
-        readout.n3_open_q_current,
-        n3_cos,
-        n3_sin
-    );
-
     const auto [p3_open_x_current, p3_open_y_current] = rotate(
         readout.p3_open_d_current,
         readout.p3_open_q_current,
         p3_cos,
         p3_sin
-    );
-
-    const auto [p3_open_half_mech_x_current, p3_open_half_mech_y_current] = rotate(
-        readout.p3_open_half_mech_d_current,
-        readout.p3_open_half_mech_q_current,
-        p3_half_mech_cos,
-        p3_half_mech_sin
-    );
-
-    const auto [n1_half_mech_x_current, n1_half_mech_y_current] = rotate(
-        readout.n1_open_half_mech_d_current,
-        readout.n1_open_half_mech_q_current,
-        n1_half_mech_cos,
-        n1_half_mech_sin
     );
 
     const float emf_x_current = cos_emf * readout.emf_current_magnitude;
@@ -312,10 +278,7 @@ void ADC1_2_IRQHandler(void){
         p1_open_x_current -
         n1_open_x_current -
         p2_open_x_current -
-        n3_open_x_current -
         p3_open_x_current -
-        p3_open_half_mech_x_current -
-        n1_half_mech_x_current -
         emf_x_current
     );
     const float y_residual = (
@@ -323,10 +286,7 @@ void ADC1_2_IRQHandler(void){
         p1_open_y_current -
         n1_open_y_current -
         p2_open_y_current -
-        n3_open_y_current -
         p3_open_y_current -
-        p3_open_half_mech_y_current -
-        n1_half_mech_y_current -
         emf_y_current
     );
 
@@ -437,23 +397,6 @@ void ADC1_2_IRQHandler(void){
         hysteresis_ki
     );
 
-    const auto [n3_open_d_current, n3_open_q_current] = counter_rotate(
-        x_residual + n3_open_x_current,
-        y_residual + n3_open_y_current,
-        n3_cos,
-        n3_sin
-    );
-    readout.n3_open_d_current = ewma(
-        readout.n3_open_d_current,
-        open_is_probing * n3_open_d_current,
-        even_slower_ki
-    );
-    readout.n3_open_q_current = ewma(
-        readout.n3_open_q_current,
-        open_is_probing * n3_open_q_current,
-        even_slower_ki
-    );
-
     const auto [p3_open_d_current, p3_open_q_current] = counter_rotate(
         x_residual + p3_open_x_current,
         y_residual + p3_open_y_current,
@@ -470,45 +413,6 @@ void ADC1_2_IRQHandler(void){
         open_is_probing * p3_open_q_current,
         hysteresis_ki
     );
-
-    const bool mech_effects = open_is_probing & emf_fix;
-
-    const auto [p3_open_half_mech_d_current, p3_open_half_mech_q_current] = counter_rotate(
-        x_residual + p3_open_half_mech_x_current,
-        y_residual + p3_open_half_mech_y_current,
-        p3_half_mech_cos,
-        p3_half_mech_sin
-    );
-    readout.p3_open_half_mech_d_current = ewma(
-        readout.p3_open_half_mech_d_current,
-        mech_effects * p3_open_half_mech_d_current,
-        hysteresis_ki
-    );
-    readout.p3_open_half_mech_q_current = ewma(
-        readout.p3_open_half_mech_q_current,
-        mech_effects * p3_open_half_mech_q_current,
-        hysteresis_ki
-    );
-
-    const auto [n1_open_half_mech_d_current, n1_open_half_mech_q_current] = counter_rotate(
-        x_residual + n1_half_mech_x_current,
-        y_residual + n1_half_mech_y_current,
-        n1_half_mech_cos,
-        n1_half_mech_sin
-    );
-    readout.n1_open_half_mech_d_current = ewma(
-        readout.n1_open_half_mech_d_current,
-        mech_effects * n1_open_half_mech_d_current,
-        hysteresis_ki
-    );
-    readout.n1_open_half_mech_q_current = ewma(
-        readout.n1_open_half_mech_q_current,
-        mech_effects * n1_open_half_mech_q_current,
-        hysteresis_ki
-    );
-
-
-
 
     // Calculate the instant motor constant
     // ------------------------------------
@@ -549,11 +453,9 @@ void ADC1_2_IRQHandler(void){
 
     const int32_t total_angle_change = readout.angle - old_angle;
 
-    readout.mechanical_angle += static_cast<int32_t>(total_angle_change * 0.142857f);
-
     // Check if the angle overflowed and count rotations. Note, we need to flag the compiler to treat
     // integer overflow as well defined behaviour!
-    readout.rotations += ((readout.angle - old_angle) > 0 ? 
+    readout.rotations += (total_angle_change > 0 ? 
         (readout.angle < old_angle ? +1 : 0) :
         (readout.angle > old_angle ? -1 : 0)
     );

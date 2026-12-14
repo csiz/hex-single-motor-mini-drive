@@ -68,7 +68,6 @@ export function parse_readout(bare_readout, previous_readout) {
   const predicted_angle = angle_units_to_radians(bare_readout.predicted_angle);
   const angle_adjustment = normalize_radians(angle - predicted_angle);
   const rotor_speed = speed_units_to_rotations_per_millisecond(bare_readout.rotor_speed);
-  const mechanical_angle = angle_units_to_radians(bare_readout.mechanical_angle);
 
   // Get the raw readout values.
   const x_current = bare_readout.x_current / CURRENT_UNITS_PER_AMP;
@@ -105,14 +104,8 @@ export function parse_readout(bare_readout, previous_readout) {
   const n1_open_q_current = bare_readout.n1_open_q_current / CURRENT_UNITS_PER_AMP;
   const p2_open_d_current = bare_readout.p2_open_d_current / CURRENT_UNITS_PER_AMP;
   const p2_open_q_current = bare_readout.p2_open_q_current / CURRENT_UNITS_PER_AMP;
-  const n3_open_d_current = bare_readout.n3_open_d_current / CURRENT_UNITS_PER_AMP;
-  const n3_open_q_current = bare_readout.n3_open_q_current / CURRENT_UNITS_PER_AMP;
   const p3_open_d_current = bare_readout.p3_open_d_current / CURRENT_UNITS_PER_AMP;
   const p3_open_q_current = bare_readout.p3_open_q_current / CURRENT_UNITS_PER_AMP;
-  const p3_open_half_mech_d_current = bare_readout.p3_open_half_mech_d_current / CURRENT_UNITS_PER_AMP;
-  const p3_open_half_mech_q_current = bare_readout.p3_open_half_mech_q_current / CURRENT_UNITS_PER_AMP;
-  const n1_open_half_mech_d_current = bare_readout.n1_open_half_mech_d_current / CURRENT_UNITS_PER_AMP;
-  const n1_open_half_mech_q_current = bare_readout.n1_open_half_mech_q_current / CURRENT_UNITS_PER_AMP;
 
   const residual_stdev = Math.sqrt(bare_readout.residual_variance) / CURRENT_UNITS_PER_AMP;
 
@@ -160,18 +153,9 @@ export function parse_readout(bare_readout, previous_readout) {
   const counter_rotate_n1 = rotator(-adjusted_probe_angle);
   const rotate_p2_probe = rotator(-2 * adjusted_probe_angle);
   const counter_rotate_p2 = rotator(2 * adjusted_probe_angle);
-  const rotate_n3_probe = rotator(3 * adjusted_probe_angle);
-  const counter_rotate_n3 = rotator(-3 * adjusted_probe_angle);
   const rotate_p3_probe = rotator(-3 * adjusted_probe_angle);
   const counter_rotate_p3 = rotator(3 * adjusted_probe_angle);
 
-  const p3_half_mech_angle = normalize_radians(3 * adjusted_probe_angle - mechanical_angle / 2);
-  const rotate_p3_half_mech = rotator(-p3_half_mech_angle);
-  const counter_rotate_p3_half_mech = rotator(p3_half_mech_angle);
-
-  const n1_half_mech_angle = normalize_radians(-1 * adjusted_probe_angle + mechanical_angle / 2);
-  const rotate_n1_half_mech = rotator(-n1_half_mech_angle);
-  const counter_rotate_n1_half_mech = rotator(n1_half_mech_angle);
 
   const [p1_probe_d_current, p1_probe_q_current] = rotate_p1_probe(x_current, y_current);
 
@@ -181,22 +165,15 @@ export function parse_readout(bare_readout, previous_readout) {
 
   const [p2_open_x_current, p2_open_y_current] = counter_rotate_p2(p2_open_d_current, p2_open_q_current);
 
-  const [n3_open_x_current, n3_open_y_current] = counter_rotate_n3(n3_open_d_current, n3_open_q_current);
 
   const [p3_open_x_current, p3_open_y_current] = counter_rotate_p3(p3_open_d_current, p3_open_q_current);
-
-  const [p3_open_half_mech_x_current, p3_open_half_mech_y_current] = counter_rotate_p3_half_mech(p3_open_half_mech_d_current, p3_open_half_mech_q_current);
-  const [n1_open_half_mech_x_current, n1_open_half_mech_y_current] = counter_rotate_n1_half_mech(n1_open_half_mech_d_current, n1_open_half_mech_q_current);
 
   const x_residual = (
     x_current -
     p1_open_x_current -
     n1_open_x_current -
     p2_open_x_current -
-    n3_open_x_current -
     p3_open_x_current -
-    p3_open_half_mech_x_current -
-    n1_open_half_mech_x_current -
     emf_x_current
   );
 
@@ -205,33 +182,21 @@ export function parse_readout(bare_readout, previous_readout) {
     p1_open_y_current -
     n1_open_y_current -
     p2_open_y_current -
-    n3_open_y_current -
     p3_open_y_current -
-    p3_open_half_mech_y_current -
-    n1_open_half_mech_y_current -
     emf_y_current
   );
 
-  const [p1_open_d_current_from_n1, p1_open_q_current_from_n1] = rotate_p1_probe(n1_open_x_current, n1_open_y_current);
+  const [p1_open_d_current_from_n1, p1_open_q_current_from_n1] = rotate_p1_probe(
+    n1_open_x_current, n1_open_y_current);
+
   const [p1_expected_d_current, p1_expected_q_current] = rotate_p1_probe(
     x_residual + p1_open_x_current, y_residual + p1_open_y_current);
-
   const [n1_expected_d_current, n1_expected_q_current] = rotate_n1_probe(
     x_residual + n1_open_x_current, y_residual + n1_open_y_current);
-
   const [p2_expected_d_current, p2_expected_q_current] = rotate_p2_probe(
     x_residual + p2_open_x_current, y_residual + p2_open_y_current);
-  const [n3_expected_d_current, n3_expected_q_current] = rotate_n3_probe(
-    x_residual + n3_open_x_current, y_residual + n3_open_y_current);
-
   const [p3_expected_d_current, p3_expected_q_current] = rotate_p3_probe(
     x_residual + p3_open_x_current, y_residual + p3_open_y_current);
-
-  const [p3_half_mech_expected_d_current, p3_half_mech_expected_q_current] = rotate_p3_half_mech(
-    x_residual + p3_open_half_mech_x_current, y_residual + p3_open_half_mech_y_current);
-  
-  const [n1_half_mech_expected_d_current, n1_half_mech_expected_q_current] = rotate_n1_half_mech(
-    x_residual + n1_open_half_mech_x_current, y_residual + n1_open_half_mech_y_current);
 
   // Return the complete readout
   // ---------------------------
@@ -322,25 +287,10 @@ export function parse_readout(bare_readout, previous_readout) {
     p2_expected_d_current,
     p2_expected_q_current,
 
-    n3_open_d_current,
-    n3_open_q_current,
-    n3_expected_d_current,
-    n3_expected_q_current,
-
     p3_open_d_current,
     p3_open_q_current,
     p3_expected_d_current,
     p3_expected_q_current,
-
-    p3_open_half_mech_d_current,
-    p3_open_half_mech_q_current,
-    p3_half_mech_expected_d_current,
-    p3_half_mech_expected_q_current,
-
-    n1_open_half_mech_x_current,
-    n1_open_half_mech_y_current,
-    n1_half_mech_expected_d_current,
-    n1_half_mech_expected_q_current,
   };
 }
 

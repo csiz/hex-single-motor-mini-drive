@@ -1329,22 +1329,6 @@ const plot_rotating_with_p2_probe_angle = plot_lines({
   curve,
 });
 
-const plot_rotating_with_n3_probe_angle = plot_lines({
-  subtitle: "Rotating Frame (-3 omega_probe)",
-  description: "D and Q axis voltages.",
-  width: 1200, height: 400,
-  x: "time",
-  x_label: "Time (ms)",
-  y_label: "Current",
-  channels: [
-    {y: "n3_open_d_current", label: "D Open Current", color: colors_categories[4]},
-    {y: "n3_open_q_current", label: "Q Open Current", color: colors_categories[5]},
-    {y: "n3_expected_d_current", label: "Expected D Current", color: d3.color(colors_categories[4]).darker(1)},
-    {y: "n3_expected_q_current", label: "Expected Q Current", color: d3.color(colors_categories[5]).darker(1)},
-  ],
-  curve,
-});
-
 const plot_rotating_with_p3_probe_angle = plot_lines({
   subtitle: "Rotating Frame (+3 omega_probe)",
   description: "D and Q axis voltages.",
@@ -1361,37 +1345,6 @@ const plot_rotating_with_p3_probe_angle = plot_lines({
   curve,
 });
 
-const plot_rotating_with_p3_half_mech_probe_angle = plot_lines({
-  subtitle: "Rotating Frame (+3 - 2/7 omega_probe)",
-  description: "D and Q axis voltages.",
-  width: 1200, height: 400,
-  x: "time",
-  x_label: "Time (ms)",
-  y_label: "Current",
-  channels: [
-    {y: "p3_open_half_mech_d_current", label: "D Open Current", color: colors_categories[4]},
-    {y: "p3_open_half_mech_q_current", label: "Q Open Current", color: colors_categories[5]},
-    {y: "p3_half_mech_expected_d_current", label: "Expected D Current", color: d3.color(colors_categories[4]).darker(1)},
-    {y: "p3_half_mech_expected_q_current", label: "Expected Q Current", color: d3.color(colors_categories[5]).darker(1)},
-  ],
-  curve,
-});
-
-const plot_rotating_with_n1_half_mech_probe_angle = plot_lines({
-  subtitle: "Rotating Frame (-1/2 omega_probe)",
-  description: "D and Q axis voltages.",
-  width: 1200, height: 400,
-  x: "time",
-  x_label: "Time (ms)",
-  y_label: "Current",
-  channels: [
-    {y: "n1_open_half_mech_x_current", label: "X Open Current", color: colors_categories[4]},
-    {y: "n1_open_half_mech_y_current", label: "Y Open Current", color: colors_categories[5]},
-    {y: "n1_half_mech_expected_d_current", label: "Expected D Current", color: d3.color(colors_categories[4]).darker(1)},
-    {y: "n1_half_mech_expected_q_current", label: "Expected Q Current", color: d3.color(colors_categories[5]).darker(1)},
-  ],
-  curve,
-});
 
 const plot_static_residuals = plot_lines({
   subtitle: "Static Residuals",
@@ -1434,10 +1387,7 @@ const monitoring_plots = {
   plot_rotating_with_p1_probe_angle,
   plot_rotating_with_n1_probe_angle,
   plot_rotating_with_p2_probe_angle,
-  plot_rotating_with_n3_probe_angle,
   plot_rotating_with_p3_probe_angle,
-  plot_rotating_with_p3_half_mech_probe_angle,
-  plot_rotating_with_n1_half_mech_probe_angle,
   plot_static_residuals,
 };
 

@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.244.0";
+constexpr char const* VERSION_STRING = "0.245.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -270,24 +270,10 @@ struct Readout {
   float p2_open_d_current;
   // Open loop Q current rotating at twice the speed of open loop drive.
   float p2_open_q_current;
-  // Open loop D current rotating at three times the negative speed of open loop drive.
-  float n3_open_d_current;
-  // Open loop Q current rotating at three times the negative speed of open loop drive.
-  float n3_open_q_current;
   // Open loop D current rotating at three times the speed of open loop drive.
   float p3_open_d_current;
   // Open loop Q current rotating at three times the speed of open loop drive.
   float p3_open_q_current;
-  // Special angle for tracking the mechanical angle of the rotor.
-  int32_t mechanical_angle;
-  // Open loop D current at +3 drive speed - 0.5 mechanical speed.
-  float p3_open_half_mech_d_current;
-  // Open loop Q current at +3 drive speed - 0.5 mechanical speed.
-  float p3_open_half_mech_q_current;
-  // Open loop D current at -1 drive speed + 0.5 mechanical speed.
-  float n1_open_half_mech_d_current;
-  // Open loop Q current at -1 drive speed + 0.5 mechanical speed.
-  float n1_open_half_mech_q_current;
   // Variance of the residual, unexplained current.
   float residual_variance;
 };
@@ -376,23 +362,9 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 4;
   write_float32(buffer + offset, value.p2_open_q_current);;
   offset += 4;
-  write_float32(buffer + offset, value.n3_open_d_current);;
-  offset += 4;
-  write_float32(buffer + offset, value.n3_open_q_current);;
-  offset += 4;
   write_float32(buffer + offset, value.p3_open_d_current);;
   offset += 4;
   write_float32(buffer + offset, value.p3_open_q_current);;
-  offset += 4;
-  write_int32(buffer + offset, value.mechanical_angle);;
-  offset += 4;
-  write_float32(buffer + offset, value.p3_open_half_mech_d_current);;
-  offset += 4;
-  write_float32(buffer + offset, value.p3_open_half_mech_q_current);;
-  offset += 4;
-  write_float32(buffer + offset, value.n1_open_half_mech_d_current);;
-  offset += 4;
-  write_float32(buffer + offset, value.n1_open_half_mech_q_current);;
   offset += 4;
   write_float32(buffer + offset, value.residual_variance);;
   offset += 4;
@@ -484,23 +456,9 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   offset += 4;
   result.p2_open_q_current = read_float32(buffer + offset);
   offset += 4;
-  result.n3_open_d_current = read_float32(buffer + offset);
-  offset += 4;
-  result.n3_open_q_current = read_float32(buffer + offset);
-  offset += 4;
   result.p3_open_d_current = read_float32(buffer + offset);
   offset += 4;
   result.p3_open_q_current = read_float32(buffer + offset);
-  offset += 4;
-  result.mechanical_angle = read_int32(buffer + offset);
-  offset += 4;
-  result.p3_open_half_mech_d_current = read_float32(buffer + offset);
-  offset += 4;
-  result.p3_open_half_mech_q_current = read_float32(buffer + offset);
-  offset += 4;
-  result.n1_open_half_mech_d_current = read_float32(buffer + offset);
-  offset += 4;
-  result.n1_open_half_mech_q_current = read_float32(buffer + offset);
   offset += 4;
   result.residual_variance = read_float32(buffer + offset);
   offset += 4;
@@ -1519,7 +1477,7 @@ constexpr size_t message_size(MessageCode code) {
     case MessageCode::NULL_MESSAGE_CODE: return 2;
     case MessageCode::GET_VERSION: return 2;
     case MessageCode::VERSION: return 66;
-    case MessageCode::READOUT: return 178;
+    case MessageCode::READOUT: return 150;
     case MessageCode::INFO: return 18;
     case MessageCode::STREAM_READOUTS: return 6;
     case MessageCode::GET_READOUTS_SNAPSHOT: return 6;
@@ -1572,9 +1530,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::READOUT: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::READOUT));
-      if (max_size < 2 + 176) return 0;
+      if (max_size < 2 + 148) return 0;
       write_Readout(buffer + 2, std::get<Readout>(message.message_data));
-      return 178;
+      return 150;
     }
     case MessageCode::INFO: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::INFO));
@@ -1746,7 +1704,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::READOUT: {
-      if (size != 2 + 176) return false;
+      if (size != 2 + 148) return false;
       message.message_data = read_Readout(buffer + 2);
       return true;
     }

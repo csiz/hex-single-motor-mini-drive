@@ -355,35 +355,12 @@ definitions:
       p2_open_q_current:
         type: float32
         doc: Open loop Q current rotating at twice the speed of open loop drive.
-      n3_open_d_current:
-        type: float32
-        doc: Open loop D current rotating at three times the negative speed of open loop drive.
-      n3_open_q_current:
-        type: float32
-        doc: Open loop Q current rotating at three times the negative speed of open loop drive.
       p3_open_d_current:
         type: float32
         doc: Open loop D current rotating at three times the speed of open loop drive.
       p3_open_q_current:
         type: float32
         doc: Open loop Q current rotating at three times the speed of open loop drive.
-
-      mechanical_angle:
-        type: int32
-        doc: Special angle for tracking the mechanical angle of the rotor.
-      p3_open_half_mech_d_current:
-        type: float32
-        doc: Open loop D current at +3 drive speed - 0.5 mechanical speed.
-      p3_open_half_mech_q_current:
-        type: float32
-        doc: Open loop Q current at +3 drive speed - 0.5 mechanical speed.
-
-      n1_open_half_mech_d_current:
-        type: float32
-        doc: Open loop D current at -1 drive speed + 0.5 mechanical speed.
-      n1_open_half_mech_q_current:
-        type: float32
-        doc: Open loop Q current at -1 drive speed + 0.5 mechanical speed.
 
       residual_variance:
         type: float32
