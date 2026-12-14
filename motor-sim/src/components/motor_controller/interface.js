@@ -153,21 +153,27 @@ export function parse_readout(bare_readout, previous_readout) {
 
   const emf_x_current = emf_current_magnitude * Math.cos(emf_current_angle);
   const emf_y_current = emf_current_magnitude * Math.sin(emf_current_angle);
+
+  const absolute_slow_angle = normalize_radians(slow_current_angle + adjusted_slow_angle);
   
-  const slow_x_current = slow_current_magnitude * Math.cos(adjusted_slow_angle);
-  const slow_y_current = slow_current_magnitude * Math.sin(adjusted_slow_angle);
+  const slow_x_current = slow_current_magnitude * Math.cos(absolute_slow_angle);
+  const slow_y_current = slow_current_magnitude * Math.sin(absolute_slow_angle);
 
-  const fast_x_current = fast_current_magnitude * Math.cos(adjusted_fast_angle);
-  const fast_y_current = fast_current_magnitude * Math.sin(adjusted_fast_angle);
+  const absolute_fast_angle = normalize_radians(fast_current_angle + adjusted_fast_angle);
+  const fast_x_current = fast_current_magnitude * Math.cos(absolute_fast_angle);
+  const fast_y_current = fast_current_magnitude * Math.sin(absolute_fast_angle);
 
-  const n1fast_x_current = n1fast_current_magnitude * Math.cos(-adjusted_fast_angle);
-  const n1fast_y_current = n1fast_current_magnitude * Math.sin(-adjusted_fast_angle);
+  const absolute_n1fast_angle = normalize_radians(n1fast_current_angle - adjusted_fast_angle);
+  const n1fast_x_current = n1fast_current_magnitude * Math.cos(absolute_n1fast_angle);
+  const n1fast_y_current = n1fast_current_magnitude * Math.sin(absolute_n1fast_angle);
 
-  const p2fast_x_current = p2fast_current_magnitude * Math.cos(2 * adjusted_fast_angle);
-  const p2fast_y_current = p2fast_current_magnitude * Math.sin(2 * adjusted_fast_angle);
+  const absolute_p2fast_angle = normalize_radians(p2fast_current_angle + 2 * adjusted_fast_angle);
+  const p2fast_x_current = p2fast_current_magnitude * Math.cos(absolute_p2fast_angle);
+  const p2fast_y_current = p2fast_current_magnitude * Math.sin(absolute_p2fast_angle);
 
-  const p3fast_x_current = p3fast_current_magnitude * Math.cos(3 * emf_current_angle);
-  const p3fast_y_current = p3fast_current_magnitude * Math.sin(3 * emf_current_angle);
+  const absolute_p3fast_angle = normalize_radians(p3fast_current_angle + 3 * adjusted_fast_angle);
+  const p3fast_x_current = p3fast_current_magnitude * Math.cos(absolute_p3fast_angle);
+  const p3fast_y_current = p3fast_current_magnitude * Math.sin(absolute_p3fast_angle);
 
   const x_residual = (
     x_current -
@@ -279,6 +285,7 @@ export function parse_readout(bare_readout, previous_readout) {
     slow_pwm,
 
     slow_d_current, slow_q_current,
+    slow_x_current, slow_y_current,
     slow_expected_d_current, slow_expected_q_current,
     emf_x_current, emf_y_current,
     x_residual, y_residual,

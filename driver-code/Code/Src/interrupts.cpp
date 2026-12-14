@@ -50,7 +50,7 @@ size_t drive_states_queued = 0;
 // Helper functions
 // ----------------
 
-static inline void set_cordic(int32_t const& x, int32_t const& y){
+static inline void set_cordic(int32_t const x, int32_t const y){
     LL_CORDIC_WriteData(CORDIC, std::bit_cast<uint32_t>(x));
     LL_CORDIC_WriteData(CORDIC, std::bit_cast<uint32_t>(y));
 }
@@ -184,8 +184,21 @@ void ADC1_2_IRQHandler(void){
     // Calculate the angle at which the current is running on the motor coils, averaged the same way as we do for emf.
     std::tie(readout.current_angle, readout.current_magnitude) = get_cordic();
 
-    const float square_current = square(readout.current_magnitude);
+    const float square_current = square(x_current) + square(y_current);
     const bool current_detected = square_current > calibration_parameters.current_variance;
+
+    // TODO: gotta re-write the angle finding with good ol' gradient descent because the cordic precision is too low...
+    // gradient will look like 
+    // const float sensitivity = square_current + calibration_parameters.current_variance;
+    // const float scaling = 1.0f / sensitivity;
+    // const float angle_scaling = radians_to_angle_units * sensitivity;
+    // // Saliency angle update.
+    // const float fast_angle_gradient = (
+    //     x_residual * -fast_y_current +
+    //     y_residual * fast_x_current
+    // ) * angle_scaling;
+    // readout.fast_current_angle -= static_cast<int32_t>(fast_angle_gradient * calibration_parameters.resistance_ki);
+
 
     // Rotating frame observers
     // ------------------------
@@ -213,34 +226,34 @@ void ADC1_2_IRQHandler(void){
 
     const bool fast_is_active = readout.fast_pwm != 0;
     const bool slow_is_active = readout.slow_pwm != 0;
-    
-    const float dc_resistance_ki = calibration_parameters.dc_resistance_ki;
-    const float resistance_ki = calibration_parameters.resistance_ki;
-    const float inductance_saliency_ki = calibration_parameters.inductance_saliency_ki;
-    const float hysteresis_ki = calibration_parameters.hysteresis_loss_ki;
+    const bool emf_tracking = false;
 
-    // Our equations seem to be better aligned to the drive voltage angle one and a half steps ahead.
-    const int32_t fast_angle = readout.fast_angle - static_cast<int32_t>(0.5f * readout.fast_speed);
-    // const int32_t n1_angle = -p1_angle;
-    const int32_t p2fast_angle = 2 * fast_angle;
-    
     const int32_t predicted_emf_current_angle = readout.emf_current_angle + static_cast<int32_t>(readout.emf_speed);
-    const int32_t p3fast_angle = 3 * fast_angle;
-
+    
     const float cos_emf = get_cos(predicted_emf_current_angle);
     const float sin_emf = get_sin(predicted_emf_current_angle);
     
-    const float fast_sin = get_sin(fast_angle);
-    const float fast_cos = get_cos(fast_angle);
-    const float n1fast_sin = -fast_sin;
-    const float n1fast_cos = fast_cos;
-    const float p2fast_sin = get_sin(p2fast_angle);
-    const float p2fast_cos = get_cos(p2fast_angle);
-    const float p3fast_sin = get_sin(p3fast_angle);
-    const float p3fast_cos = get_cos(p3fast_angle);
+    // Our equations seem to be better aligned to the drive voltage angle one and a half steps ahead.
+    const int32_t adjusted_fast_angle = readout.fast_angle - static_cast<int32_t>(0.5f * readout.fast_speed);
+    const int32_t adjusted_slow_angle = readout.slow_angle - static_cast<int32_t>(0.5f * readout.slow_speed);
 
-    const float slow_sin = get_sin(readout.slow_angle);
-    const float slow_cos = get_cos(readout.slow_angle);
+    const int32_t absolute_slow_angle = adjusted_slow_angle + readout.slow_current_angle;
+    const int32_t absolute_fast_angle = adjusted_fast_angle + readout.fast_current_angle;
+    const int32_t absolute_n1fast_angle = -adjusted_fast_angle + readout.n1fast_current_angle;
+    const int32_t absolute_p2fast_angle = 2 * adjusted_fast_angle + readout.p2fast_current_angle;
+    const int32_t absolute_p3fast_angle = 3 * adjusted_fast_angle + readout.p3fast_current_angle;
+
+    const float fast_sin = get_sin(absolute_fast_angle);
+    const float fast_cos = get_cos(absolute_fast_angle);
+    const float n1fast_sin = get_sin(absolute_n1fast_angle);
+    const float n1fast_cos = get_cos(absolute_n1fast_angle);
+    const float p2fast_sin = get_sin(absolute_p2fast_angle);
+    const float p2fast_cos = get_cos(absolute_p2fast_angle);
+    const float p3fast_sin = get_sin(absolute_p3fast_angle);
+    const float p3fast_cos = get_cos(absolute_p3fast_angle);
+
+    const float slow_sin = get_sin(absolute_slow_angle);
+    const float slow_cos = get_cos(absolute_slow_angle);
 
     const float slow_x_current = slow_cos * readout.slow_current_magnitude;
     const float slow_y_current = slow_sin * readout.slow_current_magnitude;
@@ -280,11 +293,11 @@ void ADC1_2_IRQHandler(void){
     );
 
     
-    const float new_emf_x_current = emf_x_current + x_residual * control_parameters.loop_slow_ki;
-    const float new_emf_y_current = emf_y_current + y_residual * control_parameters.loop_slow_ki;
-    
     // Send the emf values to the CORDIC asap.
-    set_cordic(new_emf_x_current, new_emf_y_current);
+    set_cordic(
+        ewma(emf_x_current, emf_tracking * (emf_x_current + x_residual), control_parameters.loop_slow_ki),
+        ewma(emf_y_current, emf_tracking * (emf_y_current + y_residual), control_parameters.loop_slow_ki)
+    );
 
     // Use the worst of the instantaneous variance or the filtered variance to track the worst case variance.
     readout.residual_variance = ewma(
@@ -334,36 +347,47 @@ void ADC1_2_IRQHandler(void){
     const bool emf_fix = square(readout.emf_speed) > readout.emf_angle_variance;
     
     set_cordic(
-        ewma(slow_x_current, slow_is_active * (x_residual + slow_x_current), dc_resistance_ki),
-        ewma(slow_y_current, slow_is_active * (y_residual + slow_y_current), dc_resistance_ki)
+        ewma(slow_x_current, slow_is_active * (x_residual + slow_x_current), calibration_parameters.dc_resistance_ki),
+        ewma(slow_y_current, slow_is_active * (y_residual + slow_y_current), calibration_parameters.dc_resistance_ki)
     );
 
-    std::tie(readout.slow_current_angle, readout.slow_current_magnitude) = get_cordic();
+    const auto [new_slow_angle, new_slow_magnitude] = get_cordic();
+    readout.slow_current_angle += new_slow_angle - absolute_slow_angle;
+    readout.slow_current_magnitude = new_slow_magnitude;
 
     set_cordic(
-        ewma(fast_x_current, fast_is_active * (x_residual + fast_x_current), resistance_ki),
-        ewma(fast_y_current, fast_is_active * (y_residual + fast_y_current), resistance_ki)
+        ewma(fast_x_current, fast_is_active * (x_residual + fast_x_current), calibration_parameters.resistance_ki),
+        ewma(fast_y_current, fast_is_active * (y_residual + fast_y_current), calibration_parameters.resistance_ki)
     );
 
-    std::tie(readout.fast_current_angle, readout.fast_current_magnitude) = get_cordic();
-
-    set_cordic(
-        ewma(n1fast_x_current, fast_is_active * (x_residual + n1fast_x_current), inductance_saliency_ki),
-        ewma(n1fast_y_current, fast_is_active * (y_residual + n1fast_y_current), inductance_saliency_ki)
-    );
-    std::tie(readout.n1fast_current_angle, readout.n1fast_current_magnitude) = get_cordic();
+    const auto [new_fast_angle, new_fast_magnitude] = get_cordic();
+    readout.fast_current_angle += new_fast_angle - absolute_fast_angle;
+    readout.fast_current_magnitude = new_fast_magnitude;
 
     set_cordic(
-        ewma(p2fast_x_current, fast_is_active * (x_residual + p2fast_x_current), hysteresis_ki),
-        ewma(p2fast_y_current, fast_is_active * (y_residual + p2fast_y_current), hysteresis_ki)
+        ewma(n1fast_x_current, fast_is_active * (x_residual + n1fast_x_current), calibration_parameters.inductance_saliency_ki),
+        ewma(n1fast_y_current, fast_is_active * (y_residual + n1fast_y_current), calibration_parameters.inductance_saliency_ki)
     );
-    std::tie(readout.p2fast_current_angle, readout.p2fast_current_magnitude) = get_cordic();
+    
+    const auto [new_n1fast_angle, new_n1fast_magnitude] = get_cordic();
+    readout.n1fast_current_angle += new_n1fast_angle - absolute_n1fast_angle;
+    readout.n1fast_current_magnitude = new_n1fast_magnitude;
 
     set_cordic(
-        ewma(p3fast_x_current, fast_is_active * (x_residual + p3fast_x_current), hysteresis_ki),
-        ewma(p3fast_y_current, fast_is_active * (y_residual + p3fast_y_current), hysteresis_ki)
+        ewma(p2fast_x_current, 0 * (x_residual + p2fast_x_current), calibration_parameters.hysteresis_loss_ki),
+        ewma(p2fast_y_current, 0 * (y_residual + p2fast_y_current), calibration_parameters.hysteresis_loss_ki)
     );
-    std::tie(readout.p3fast_current_angle, readout.p3fast_current_magnitude) = get_cordic();
+    const auto [new_p2fast_angle, new_p2fast_magnitude] = get_cordic();
+    readout.p2fast_current_angle += new_p2fast_angle - absolute_p2fast_angle;
+    readout.p2fast_current_magnitude = new_p2fast_magnitude;
+
+    set_cordic(
+        ewma(p3fast_x_current, 0 * (x_residual + p3fast_x_current), calibration_parameters.hysteresis_loss_ki),
+        ewma(p3fast_y_current, 0 * (y_residual + p3fast_y_current), calibration_parameters.hysteresis_loss_ki)
+    );
+    const auto [new_p3fast_angle, new_p3fast_magnitude] = get_cordic();
+    readout.p3fast_current_angle += new_p3fast_angle - absolute_p3fast_angle;
+    readout.p3fast_current_magnitude = new_p3fast_magnitude;
 
     // Angle update
     // ------------
