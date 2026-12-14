@@ -280,8 +280,8 @@ void ADC1_2_IRQHandler(void){
     );
 
     
-    const float new_emf_x_current = emf_x_current + x_residual * control_parameters.loop_fast_ki;
-    const float new_emf_y_current = emf_y_current + y_residual * control_parameters.loop_fast_ki;
+    const float new_emf_x_current = emf_x_current + x_residual * control_parameters.loop_slow_ki;
+    const float new_emf_y_current = emf_y_current + y_residual * control_parameters.loop_slow_ki;
     
     // Send the emf values to the CORDIC asap.
     set_cordic(new_emf_x_current, new_emf_y_current);
@@ -307,7 +307,7 @@ void ADC1_2_IRQHandler(void){
     // Check if the EMF angle is relatively stable. This is a proxy for detecting emf because at 0 speed, 0 emf, and
     // random noise readings for the u, v, w phases we should detect a random emf voltage of very low magnitude. Which
     // causes the angle to jump wildy and stabilize at about 90degree sqrt(variance).
-    const bool emf_detected = square(readout.emf_current_magnitude) > readout.residual_variance;
+    const bool emf_detected = square(readout.emf_current_magnitude) > 4 * readout.residual_variance;
 
     const int32_t emf_angle_error = readout.emf_current_angle - predicted_emf_current_angle;
     

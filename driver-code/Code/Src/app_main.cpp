@@ -24,7 +24,7 @@
 // -----------------------
 
 int32_t angle = 0;
-int32_t open_angle = 0;
+int32_t slow_angle = 0;
 
 // Main loop stats tracking
 // ------------------------
@@ -452,7 +452,7 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
   last_readout_number = readout.readout_number;
 
   angle = readout.angle;
-  open_angle = readout.fast_angle;
+  slow_angle = readout.slow_angle;
 
   // TODO: redo the saliency angle adjustments (we might wanna do this in the drive loop i reckon, and leave the rest of the calibration logic here).
   // // Accumulate angle adjustments and send over until we reduce the saliency_angle_offset to 0.
@@ -465,7 +465,7 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
   // Update control
   // --------------
 
-  const bool emf_detected = square(readout.emf_current_magnitude) > readout.residual_variance;
+  const bool emf_detected = readout.state_flags & emf_detected_bit_mask;
 
 
   // Keep track of the control mode and send drive_state commands to the interrupt loop if required.

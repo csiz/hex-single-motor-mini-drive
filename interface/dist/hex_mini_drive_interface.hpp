@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.250.0";
+constexpr char const* VERSION_STRING = "0.251.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -123,9 +123,9 @@ constexpr uint32_t UNIT_TEST_OUTPUT_SIZE = 248;
 
 constexpr uint32_t DRIVE_SCHEDULE_SIZE = 6;
 
-constexpr float CURRENT_UNITS_PER_AMP = 10000000;
+constexpr float CURRENT_UNITS_PER_AMP = 100000000;
 
-constexpr float VOLTAGE_UNITS_PER_VOLT = 10000000;
+constexpr float VOLTAGE_UNITS_PER_VOLT = 100000000;
 
 constexpr int32_t CLOCK_FREQUENCY = 144000000;
 
@@ -246,7 +246,7 @@ struct Readout {
   float emf_current_magnitude;
   // Angle of the current vector inducted by the EMF.
   int32_t emf_current_angle;
-  // Angular speed of the EMF voltage vector.
+  // Angular speed of the EMF current vector.
   float emf_speed;
   // Variance of the EMF angle; used to determine if the EMF angle is too noisy to update.
   float emf_angle_variance;

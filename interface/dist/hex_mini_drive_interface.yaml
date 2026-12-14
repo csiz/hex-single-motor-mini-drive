@@ -158,7 +158,7 @@ definitions:
       that use Q1.31 integer math so we must be able to convert between the float32 and Q1.31 representations
       without losing too much precision.
     type: float32
-    const: 10000000.0
+    const: 100000000.0
 
   VOLTAGE_UNITS_PER_VOLT:
     doc: |
@@ -166,7 +166,7 @@ definitions:
       that use Q1.31 integer math so we must be able to convert between the float32 and Q1.31 representations
       without losing too much precision.
     type: float32
-    const: 10000000.0
+    const: 100000000.0
 
   CLOCK_FREQUENCY:
     doc: |
@@ -320,7 +320,7 @@ definitions:
         doc: Angle of the current vector inducted by the EMF.
       emf_speed:
         type: float32
-        doc: Angular speed of the EMF voltage vector.
+        doc: Angular speed of the EMF current vector.
       emf_angle_variance:
         type: float32
         doc: Variance of the EMF angle; used to determine if the EMF angle is too noisy to update.

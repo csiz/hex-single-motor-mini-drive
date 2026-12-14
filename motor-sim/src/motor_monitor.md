@@ -1707,9 +1707,9 @@ const calibration_parameters_input = Object.fromEntries(
       label: "Phase Resistance KI",
       description: "Integral gain for phase resistance estimation. Helps in accurately estimating the resistance of each motor phase in star configuration."
     }],
-    ["inductance_ki", {
-      label: "Phase Inductance KI",
-      description: "Integral gain for phase inductance estimation. Helps in accurately estimating the inductance of each motor phase in star configuration."
+    ["dc_resistance_ki", {
+      label: "DC Resistance KI",
+      description: "Integral gain for DC resistance estimation."
     }],
     ["inductance_saliency_ki", {
       label: "Inductance Saliency KI",

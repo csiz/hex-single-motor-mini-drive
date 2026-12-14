@@ -165,7 +165,11 @@ constexpr float adc_to_current_units = hex_mini_drive::CURRENT_UNITS_PER_AMP * a
 // therefore only measure up to 2.9V. We could measure higher negative currents though.
 constexpr float max_measured_current = hex_mini_drive::CURRENT_UNITS_PER_AMP * (adc_voltage_reference - amplifier_voltage_reference) / (current_shunt_resistance * amplifier_gain);
 
+constexpr float max_representable_current = 2147483648.0f; // (2^31)
 
+constexpr float max_representable_current_amps = max_representable_current / hex_mini_drive::CURRENT_UNITS_PER_AMP;
+
+static_assert(max_representable_current > max_measured_current);
 
 static_assert(max_drive_current < max_measured_current, "We must be able to measure the maximum driving current.");
 
