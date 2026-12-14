@@ -157,13 +157,10 @@ void ADC1_2_IRQHandler(void){
     // rotate the frame afterwards using a 2D rotation matrix with just 4 elements.
 
 
-    // Cast the angle speed to angle units per pwm cycle.
-    const int32_t angle_traversed = readout.rotor_speed;
-
     // Predict the position; keeping track of fractional angles at the same resolution as
     // the speed. By our definition the time unit is 1 per cycle; so the angle spanned by 
     // the rotor is exactly the angular speed.
-    readout.predicted_angle = readout.angle + angle_traversed;
+    readout.predicted_angle = readout.angle + static_cast<int32_t>(readout.rotor_speed);
 
     // Current angle calculation
     // -------------------------
@@ -227,7 +224,7 @@ void ADC1_2_IRQHandler(void){
     // const int32_t n1_angle = -p1_angle;
     const int32_t p2fast_angle = 2 * fast_angle;
     
-    const int32_t predicted_emf_current_angle = readout.emf_current_angle + angle_traversed;
+    const int32_t predicted_emf_current_angle = readout.emf_current_angle + static_cast<int32_t>(readout.emf_speed);
     const int32_t p3fast_angle = 3 * fast_angle;
 
     const float cos_emf = get_cos(predicted_emf_current_angle);
@@ -283,12 +280,11 @@ void ADC1_2_IRQHandler(void){
     );
 
     
-    const float new_emf_x_current = emf_x_current + x_residual * control_parameters.loop_slow_ki;
-    const float new_emf_y_current = emf_y_current + y_residual * control_parameters.loop_slow_ki;
+    const float new_emf_x_current = emf_x_current + x_residual * control_parameters.loop_fast_ki;
+    const float new_emf_y_current = emf_y_current + y_residual * control_parameters.loop_fast_ki;
     
     // Send the emf values to the CORDIC asap.
     set_cordic(new_emf_x_current, new_emf_y_current);
-
 
     // Use the worst of the instantaneous variance or the filtered variance to track the worst case variance.
     readout.residual_variance = ewma(
@@ -302,7 +298,7 @@ void ADC1_2_IRQHandler(void){
     // Average the temperature readings since we are sampling quicker than the manufacturer indicates.
     // We can't extend the sampling time longer than it is set at the moment (about half the recommendation),
     // so we have to massage the readings for noise. Temperature varies slowly anyway.
-    temperature_reading = (adc_readings.temp_readout * 0.25f + temperature_reading * 0.75f);
+    temperature_reading = ewma(temperature_reading, adc_readings.temp_readout, 0.125f);
 
 
     // Get the angle measured from EMF relative to the predicted rotor angle.
@@ -318,11 +314,9 @@ void ADC1_2_IRQHandler(void){
     // The variance will be the square of the angle error, it should fluctuate wildly at standstill when the emf vector is near 0.
     readout.emf_angle_variance = ewma(
         readout.emf_angle_variance,
-        square(emf_angle_error),
+        square(emf_detected ? emf_angle_error : quarter_circle),
         control_parameters.loop_fast_ki
     );
-    
-
     
     // We are computing the angle variance after averaging out the x and y components, so the angle error is proportionally smaller too.
     // Compensate by the square of the adjustment factor to get a scaled variance threshold.
@@ -330,11 +324,14 @@ void ADC1_2_IRQHandler(void){
     
     const bool emf_angle_fix = readout.emf_angle_variance < angle_variance_threshold;
 
+    readout.emf_speed = ewma(
+        readout.emf_speed,
+        emf_angle_fix * (readout.emf_speed + emf_angle_error),
+        control_parameters.loop_slow_ki
+    );
 
     // Declare that we have an EMF fix if our speed is greater than the measurment error.
-    // 
-    // TODO: we need to rethink the emf_fix condition.
-    const bool emf_fix = emf_angle_fix; // square(readout.emf_speed) > readout.emf_angle_variance;
+    const bool emf_fix = square(readout.emf_speed) > readout.emf_angle_variance;
     
     set_cordic(
         ewma(slow_x_current, slow_is_active * (x_residual + slow_x_current), dc_resistance_ki),

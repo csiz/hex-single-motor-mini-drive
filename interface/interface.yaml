@@ -320,7 +320,7 @@ definitions:
         doc: Angle of the current vector inducted by the EMF.
       emf_speed:
         type: float32
-        doc: Angular speed of the EMF voltage vector.
+        doc: Angular speed of the EMF current vector.
       emf_angle_variance:
         type: float32
         doc: Variance of the EMF angle; used to determine if the EMF angle is too noisy to update.

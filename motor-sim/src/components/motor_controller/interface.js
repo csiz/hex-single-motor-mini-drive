@@ -92,7 +92,8 @@ export function parse_readout(bare_readout, previous_readout) {
   const emf_current_magnitude = bare_readout.emf_current_magnitude / CURRENT_UNITS_PER_AMP;
   const emf_current_angle = angle_units_to_radians(bare_readout.emf_current_angle);
   const emf_speed = speed_units_to_rotations_per_millisecond(bare_readout.emf_speed);
-  const emf_angle_stdev = Math.sqrt(angle_units_to_radians(bare_readout.emf_angle_variance));
+  const emf_angle_stdev = angle_units_to_radians(Math.sqrt(bare_readout.emf_angle_variance));
+  const emf_speed_stdev = speed_units_to_rotations_per_millisecond(Math.sqrt(bare_readout.emf_angle_variance));
 
   const fast_current_magnitude = bare_readout.fast_current_magnitude / CURRENT_UNITS_PER_AMP;
   const fast_current_angle = angle_units_to_radians(bare_readout.fast_current_angle);
@@ -288,6 +289,7 @@ export function parse_readout(bare_readout, previous_readout) {
     emf_current_angle, emf_current_angle_offset,
     emf_angle_stdev,
     emf_speed,
+    emf_speed_stdev,
 
     fast_d_current, fast_q_current,
     fast_expected_d_current, fast_expected_q_current,

@@ -44,8 +44,8 @@ Motor Commands
   <span>${simple_drive_buttons}</span>
   <span>${test_buttons}</span>
   <span>${command_duration_slider}</span>
-  <span>${command_open_pwm_slider}</span>
-  <span>${command_open_speed_slider}</span>
+  <span>${command_fast_pwm_slider}</span>
+  <span>${command_fast_speed_slider}</span>
   <span>${command_torque_current_slider}</span>
   <span>${command_closed_speed_slider}</span>
 </div>
@@ -314,21 +314,21 @@ d3.select(connect_buttons).selectAll("button").style("height", "3em");
 // The following variables are pairs of input html elements and their corresponding input value observers.
 
 // Slider to choose the command specific PWM setting.
-const command_open_pwm_slider = inputs_wide_range([0, PWM_BASE], {value: PWM_BASE * 0.03, step: 1, label: "Command value:"});
-const command_open_pwm = transformed_input_value(command_open_pwm_slider, (value) => Math.floor(value));
+const command_fast_pwm_slider = inputs_wide_range([0, PWM_BASE], {value: PWM_BASE * 0.03, step: 1, label: "Command value:"});
+const command_fast_pwm = transformed_input_value(command_fast_pwm_slider, (value) => Math.floor(value));
 
 // Timeout duration for each command. For safety, the motor runs each drive command for a short period until commanded again.
 const command_duration_slider = inputs_wide_range([0, max_timeout*millis_per_cycle], {value: 510, step: 1, label: "Command timeout (ms):"});
 const command_duration = transformed_input_value(command_duration_slider, (millis) => Math.floor(millis * cycles_per_millisecond));
 
 // Choose the angular speed target for certain commands.
-const command_open_speed_slider = inputs_wide_range(
+const command_fast_speed_slider = inputs_wide_range(
   [
     0.0,
     speed_units_to_rotations_per_millisecond(max_angular_speed)
   ], 
   {value: 1.2, step: 0.01, label: "Angular speed value (rotations/ms)"});
-const command_open_speed = transformed_input_value(command_open_speed_slider, rotations_per_millisecond_to_speed_units);
+const command_fast_speed = transformed_input_value(command_fast_speed_slider, rotations_per_millisecond_to_speed_units);
 
 const command_closed_speed_slider = inputs_wide_range(
   [0.0, speed_units_to_rotations_per_millisecond(max_angular_speed)],
@@ -457,9 +457,9 @@ const test_buttons = Inputs.button(
       ].map(([angle, value]) => ({
         motor_flags: ENABLE_ALL_OUTPUTS,
         duration: HISTORY_SIZE / 6,
-        open_pwm: command_open_pwm * value,
+        fast_pwm: command_fast_pwm * value,
         open_angle: radians_to_angle_units(angle),
-        open_speed: 0,
+        fast_speed: 0,
       }));
       drive_schedule.message_code = MessageCode.SET_DRIVE_SCHEDULE;
       await motor_controller.send_command(drive_schedule);
@@ -469,16 +469,16 @@ const test_buttons = Inputs.button(
         message_code: MessageCode.SET_DRIVE_STATE,
         motor_flags: ENABLE_ALL_OUTPUTS,
         duration: HISTORY_SIZE,
-        open_pwm: 0,
+        fast_pwm: 0,
       });
     }],
     ["Test increasing steps", async function(){
       let drive_schedule = [0.0, 0.25, 0.5, 1.0, 0.75, 0.0].map(value => ({
         motor_flags: ENABLE_ALL_OUTPUTS,
         duration: HISTORY_SIZE / 6,
-        open_pwm: command_open_pwm * value,
+        fast_pwm: command_fast_pwm * value,
         open_angle: command_angle,
-        open_speed: 0,
+        fast_speed: 0,
       }));
       drive_schedule.message_code = MessageCode.SET_DRIVE_SCHEDULE;
       await motor_controller.send_command(drive_schedule);
@@ -489,13 +489,13 @@ const test_buttons = Inputs.button(
       // -45 degree electrical angle. And again positive speed back to 0.
       const common_state = {
         motor_flags: ENABLE_ALL_OUTPUTS,
-        open_pwm: command_open_pwm,
+        fast_pwm: command_fast_pwm,
         open_angle: command_angle,
       };
 
       // const half_duration = Math.floor(
       //   Math.PI / 4 / 
-      //   speed_units_to_rotations_per_millisecond(command_open_speed) * 
+      //   speed_units_to_rotations_per_millisecond(command_fast_speed) * 
       //   (pwm_cycles_per_second / 1000.0)
       // );
       
@@ -506,17 +506,17 @@ const test_buttons = Inputs.button(
       let drive_schedule = [
         {
           ...common_state, 
-          open_speed: command_open_speed,
+          fast_speed: command_fast_speed,
           duration: half_duration,
         },
         {
           ...common_state,
-          open_speed: -command_open_speed,
+          fast_speed: -command_fast_speed,
           duration: half_duration * 2,
         },
         {
           ...common_state,
-          open_speed: command_open_speed,
+          fast_speed: command_fast_speed,
           duration: half_duration,
         }
       ];
@@ -567,8 +567,8 @@ const simple_drive_buttons = Inputs.button(
         message_code: MessageCode.SET_DRIVE_STATE,
         motor_flags: ENABLE_ALL_OUTPUTS,
         duration: command_duration,
-        open_speed: +command_open_speed,
-        open_pwm: command_open_pwm,
+        fast_speed: +command_fast_speed,
+        fast_pwm: command_fast_pwm,
         static_pwm: 0,
         static_angle: 0,
       });
@@ -579,8 +579,8 @@ const simple_drive_buttons = Inputs.button(
         message_code: MessageCode.SET_DRIVE_STATE,
         motor_flags: ENABLE_ALL_OUTPUTS,
         duration: command_duration,
-        open_speed: -command_open_speed,
-        open_pwm: command_open_pwm,
+        fast_speed: -command_fast_speed,
+        fast_pwm: command_fast_pwm,
         static_pwm: 0,
         static_angle: 0,
       });
@@ -592,8 +592,8 @@ const simple_drive_buttons = Inputs.button(
         duration: command_duration,
         closed_speed: +command_closed_speed,
         closed_current: command_torque_current,
-        open_speed: 0,
-        open_pwm: 0
+        fast_speed: 0,
+        fast_pwm: 0
       });
     }],
     ["Drive closed loop -", async function(){
@@ -603,8 +603,8 @@ const simple_drive_buttons = Inputs.button(
         duration: command_duration,
         closed_speed: -command_closed_speed,
         closed_current: command_torque_current,
-        open_speed: 0,
-        open_pwm: 0
+        fast_speed: 0,
+        fast_pwm: 0
       });
     }],
     ["Drive mixed +", async function(){
@@ -612,8 +612,8 @@ const simple_drive_buttons = Inputs.button(
         message_code: MessageCode.SET_DRIVE_STATE,
         motor_flags: ENABLE_ALL_OUTPUTS,
         duration: command_duration,
-        open_speed: +command_open_speed,
-        open_pwm: command_open_pwm,
+        fast_speed: +command_fast_speed,
+        fast_pwm: command_fast_pwm,
         closed_speed: +command_closed_speed,
         closed_current: command_torque_current,
       });
@@ -623,8 +623,8 @@ const simple_drive_buttons = Inputs.button(
         message_code: MessageCode.SET_DRIVE_STATE,
         motor_flags: ENABLE_ALL_OUTPUTS,
         duration: command_duration,
-        open_speed: -command_open_speed,
-        open_pwm: command_open_pwm,
+        fast_speed: -command_fast_speed,
+        fast_pwm: command_fast_pwm,
         closed_speed: -command_closed_speed,
         closed_current: command_torque_current,
       });
@@ -652,7 +652,7 @@ const seek_drive_buttons = Inputs.button(
         duration: command_duration,
         target_rotation: command_seek_rotation, 
         target_angle: command_angle,
-        target_speed: command_open_speed,
+        target_speed: command_fast_speed,
         target_current: command_torque_current,
       });
     }],
@@ -663,7 +663,7 @@ const seek_drive_buttons = Inputs.button(
         duration: command_duration,
         target_rotation: 0, 
         target_angle: 0,
-        target_speed: command_open_speed,
+        target_speed: command_fast_speed,
         target_current: command_torque_current,
       });
     }],
@@ -1021,10 +1021,10 @@ const plot_electric_position = plot_lines({
     {y: "hysteresis_angle", label: "Hysteresis Loss Angle", color: colors_categories[6]},
     {y: "current_angle", label: "Current Angle", color: colors_categories[3]},
     {
-      y: "emf_voltage_angle", label: "EMF Voltage Angle", color: colors.voltage_angle,
+      y: "emf_current_angle", label: "EMF Current Angle", color: colors.voltage_angle,
       draw_extra: setup_stdev_95({stdev: (d) => d.emf_angle_stdev}),
     },
-    {y: (d) => normalize_radians(2*d.emf_voltage_angle)*0.5, label: "EMF Voltage Axis", color: d3.color(colors.voltage_angle).brighter(1)},
+    {y: (d) => normalize_radians(2*d.emf_current_angle)*0.5, label: "EMF Current Axis", color: d3.color(colors.voltage_angle).brighter(1)},
     {y: (d) => d.drive_voltage_magnitude > 0 ? d.drive_voltage_angle : null, label: "Drive Voltage Angle", color: colors_categories[2]},
   ],
   curve,
@@ -1038,9 +1038,9 @@ const plot_electric_offsets = plot_lines({
   x_label: "Time (ms)",
   y_label: "Angle (radians)",
   channels: [
-    {y: "emf_angle_stdev", label: "EMF Angle stdev", color: colors.angle_driven},
     {y: "current_angle_offset", label: "Current Angle Offset", color: colors.current_angle},
-    {y: "emf_voltage_angle_offset", label: "EMF Voltage Angle Offset", color: colors.voltage_angle},
+    {y: "emf_current_angle_offset", label: "EMF Voltage Angle Offset", color: colors.voltage_angle},
+    {y: "emf_angle_stdev", label: "EMF Angle stdev", color: colors_categories[3]},
     {y: "angle_adjustment", label: "Magnet Angle Correction", color: d3.color(colors.voltage_angle).brighter(1)},
     {y: (d) => d.drive_voltage_magnitude > 0 ? d.drive_voltage_angle_offset : null, label: "Drive Voltage Angle Offset", color: colors_categories[2]},
   ],
@@ -1056,13 +1056,10 @@ const plot_speed = plot_lines({
   x_label: "Time (ms)",
   y_label: "Angular Speed (rotations/ms)",
   channels: [
-    {y: "open_speed", label: "Open Speed", color: d3.color(colors_categories[2]).brighter(1)},
-    {y: "rotor_speed", label: "Magnet Angular Speed", color: colors.angular_speed},
-    {y: "emf_voltage_speed", label: "EMF Voltage Angular Speed", color: colors.voltage_angle},
-    {y: "emf_angle_stdev", label: "EMF Angle stdev", color: colors.angle_driven},
-    {y: (d)=> d.emf_angle_fix * d.emf_angle_stdev, label: "EMF Angle stdev (fixed)", color: d3.color(colors.angle_driven).brighter(1)},
-    {y: "emf_speed_constant", label: "EMF Speed Constant", color: colors_categories[5]},
-    {y: "emf_speed_constant_stdev", label: "EMF Speed Constant stdev", color: colors_categories[6]},
+    {y: "rotor_speed", label: "Magnet Angular Speed", color: colors_categories[0]},
+    {y: "fast_speed", label: "Fast PWM Speed", color: colors_categories[1]},
+    {y: "emf_speed", label: "EMF Current Angular Speed", color: colors_categories[2]},
+    {y: (d) => d.emf_angle_fix ? d.emf_speed_stdev : null, label: "EMF Speed stdev", color: colors_categories[3]},
   ],
   curve,
 });
@@ -1299,8 +1296,6 @@ const plot_angles_calibration = plot_lines({
   curve,
 });
 
-
-
 const plot_rotating_with_fast_angle = plot_lines({
   subtitle: "Rotating Frame (fast_angle)",
   description: "D and Q axis voltages.",
@@ -1396,6 +1391,8 @@ const plot_static_residuals = plot_lines({
     {y: "emf_y_current", label: "EMF Y", color: colors_categories[8]},
     {y: "slow_x_current", label: "Slow X", color: colors_categories[9]},
     {y: "slow_y_current", label: "Slow Y", color: colors_categories[10]},
+    {y: "x_current", label: "X Current", color: colors_categories[11]},
+    {y: "y_current", label: "Y Current", color: colors_categories[12]},
   ],
   curve,
 });
