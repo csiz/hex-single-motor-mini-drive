@@ -120,8 +120,8 @@ static inline void start_calibration_series() {
   drive_state_queue.write(hex_mini_drive::DriveState{
     .motor_flags = ENABLE_ALL_OUTPUTS,
     .duration = calibration_parameters.instance_duration,
-    .open_pwm = calibration_instance.target_pwm,
-    .open_speed = calibration_instance.target_speed,
+    .fast_pwm = calibration_instance.target_pwm,
+    .fast_speed = calibration_instance.target_speed,
   });
 }
 
@@ -452,7 +452,7 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
   last_readout_number = readout.readout_number;
 
   angle = readout.angle;
-  open_angle = readout.open_angle;
+  open_angle = readout.fast_angle;
 
   // TODO: redo the saliency angle adjustments (we might wanna do this in the drive loop i reckon, and leave the rest of the calibration logic here).
   // // Accumulate angle adjustments and send over until we reduce the saliency_angle_offset to 0.
@@ -477,7 +477,7 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
       // Only track the zero offset while there is no noticeable current being measured.
       if (not emf_detected) {
         const auto currents = abc_transform(
-          {readout.x_current, readout.y_current}, 
+          {readout.current_magnitude * get_cos(readout.current_angle), readout.current_magnitude * get_sin(readout.current_angle)}, 
           readout.zero_current
         );
 
@@ -757,3 +757,99 @@ void app_tick() {
 
 //     return update_motor_torque_speed(drive_state, readout);
 // }
+
+// TODO: reimplement the safety limits in the main loop, we get here once more...
+
+// // Calculate the power use
+// // -----------------------
+
+// // Resistive power is the power dissipated in the motor coils and MOSFETs.
+// // TODO: recalculate...
+// const float resistive_power = 0 * dq0_voltage_mul_current_to_power;
+
+// // EMF power is the power transferred into the rotor movement, driving the motor.
+// const float emf_power = 0 * dq0_voltage_mul_current_to_power;
+
+// // The total power is the power used from the battery. It will be positive when driving
+// // the motor, meaning that we drain the battery. If this is negative it means we are charging
+// // the battery by slowing down the motor (regenerative breaking).
+// // 
+// // The balance of all powers must be zero assuming no other source or sink of power. Thus
+// // we can compute the total power from the others; mostly determined by EMF. The resistive
+// // power is quite reliable and inductive_power is usually small (and sums to 0) but is 
+// // very noisy so we will omit it.
+// const float total_power = resistive_power + emf_power;
+
+
+// // Limits!
+// // -------
+
+// // Calculate slowly varying averages of the resistive power; this represents the energy
+// // dissipated in the motor coils which should be proportional to the temperature rise.
+// // Update the higher resolution observer.
+// readout.resistive_power_average = (
+//     readout.resistive_power_average + 
+//     (resistive_power - readout.resistive_power_average) * control_parameters.resistive_power_ki
+// );
+
+// // Calculate slowly varying averages of the total power; this represents the energy
+// // drawn from the battery. At constant voltage, this is proportional to the current drawn.
+// readout.total_power_average = (
+//     readout.total_power_average + 
+//     (total_power - readout.total_power_average) * control_parameters.power_draw_ki
+// );
+
+// // Safety Limits
+// // -------------
+// // Reduce the maximum output PWM to keep within safe limits:
+// // 1. The MOSFET drivers need to be kept in their operating voltage range. Reduce PWM to
+// // let the battery recharge our local capacitors.
+// // 2. The resistive power heats up the motor coils. Keep it under a threshold to avoid overheating.
+// // 3. The total power is a good proxy for total current consumed from the battery.
+// // 
+// // The penalty should normally be negative indicating we can increase the PWM.
+// const bool pwm_too_high = (
+//     (readout.vcc_voltage < control_parameters.vcc_undervoltage) or
+//     (readout.resistive_power_average > control_parameters.max_resistive_power) or
+//     (readout.total_power_average > control_parameters.max_power_draw)
+// );
+
+// const float pwm_penalty = (0.1f - 1.f * pwm_too_high);
+
+// readout.live_max_pwm = clip_to(0, pwm_max, readout.live_max_pwm + pwm_penalty);
+
+// TODO: fix the breaking logic or maybe make it a special command from the main loop.
+// Hmm, maybe we can use the driver_state.angle_value being opposite of angular_speed
+// as a signal that we want to achieve breaking.
+
+// // We're breaking if the motor is moving the opposite direction the target speed.
+// const bool breaking = emf_fix and sign_adjusted_speed < 0;
+
+// // We need to treat breaking case separately because all behaviour reverses sign
+// // when we try to absorb energy from the rotor (regenerative braking).
+// if (breaking) {
+//     // If breaking we need to reverse our pwm and angle adjustments to max out on the
+//     // commanded current magnitude (regenerative breaking). Because to reduce current
+//     // absorbed during breaking, we need to increase PWM! So that we compensate for
+//     // the back EMF harder.
+//     active_pwm = clip_to(0, live_max_pwm, active_pwm - pwm_current_adjustment);
+//     // Target the mirror current angle if breaking.
+//     active_angle += static_cast<int32_t>(readout.rotor_speed + (
+//         (target_angle_offset - current_angle_offset + half_circle) * 
+//         control_parameters.lead_angle_control_ki
+//     ));
+// }
+
+
+// TODO: now we can do this in main loop
+// Calculate the instant motor constant
+// ------------------------------------
+// 
+// Instantaneous motor constant; ratio of EMF voltage magnitude to emf angular speed; 
+// gives an estimate of the motor's back-EMF constant in the interrupt control loop.
+// We use this faster estimate to deduce the real rotor angular speed because it looks
+// like it depends much more reliably on the EMF magnitude rather than the EMF angle
+// estimation. Because the EMF response is quite noisy around motor parameter shifts
+// the EMF angle is often distorted by a noise of comparable magnitude to the EMF signal.
+// When differentiated, this noise often oscillates to negative values, while the emf
+// magnitude changes much more slowly despite being optimized with the same learning rate.

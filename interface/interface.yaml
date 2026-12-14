@@ -135,7 +135,7 @@ definitions:
   HISTORY_SIZE:
     doc: Number of contiguous readouts to store in the history buffer for a snapshot.
     type: uint32
-    const: 96
+    const: 144
 
   MAX_MESSAGE_SIZE:
     doc: Maximum size of a message in bytes; used to allocate buffers for the messages.
@@ -261,12 +261,12 @@ definitions:
         type: float32
         doc: Best estimate for the rotor magnetic angular speed.
 
-      x_current:
+      current_magnitude:
         type: float32
-        doc: Current on the x axis.
-      y_current:
-        type: float32
-        doc: Current on the y axis.
+        doc: Instantaneous magnitude of the current vector.
+      current_angle:
+        type: int32
+        doc: Instantaneous angle of the current vector.
       zero_current:
         type: float32
         doc: The current common mode in the DQ0 transform.
@@ -284,46 +284,34 @@ definitions:
         type: uint8
         doc: Whether hysteresis was excited.
 
-      live_max_pwm:
-        type: float32
-        doc: Current maximum PWM allowed by the driver. 
-      total_power_average:
-        type: float32
-        doc: Long duration average of the total power; used to limit the maximum power draw.
-      resistive_power_average:
-        type: float32
-        doc: Long duration average of the resistive power; used to limit the maximum resistive power.
 
-      open_pwm:
+      fast_pwm:
         type: int32
         doc: PWM for open loop driving.
-      open_angle:
+      fast_angle:
         type: int32
         doc: Angle of open loop driving.
-      open_speed:
+      fast_speed:
         type: float32
-        doc: Speed of open loop driving.
-      static_pwm:
+        doc: Speed of open loop driving for fast speeds where inductance and other effects are meaningful.
+      slow_pwm:
         type: float32
         doc: Current active PWM value applied to the coils at a fixed angle.
-      static_angle:
+      slow_angle:
         type: int32
         doc: Current angle of the static driving signal.
-
-      current_magnitude:
+      slow_speed:
         type: float32
-        doc: Instantaneous magnitude of the current vector.
-      current_angle:
+        doc: Speed of the drive signal (must be slow enough that inductance is negligible).
+
+
+      slow_current_magnitude:
+        type: float32
+        doc: Magnitude of the slow current vector.
+      slow_current_angle:
         type: int32
-        doc: Instantaneous angle of the current vector.
+        doc: Angle of the slow current vector.
 
-      static_d_current:
-        type: float32
-        doc: Static D current; stationary current with respect to static_angle.
-      static_q_current:
-        type: float32
-        doc: Static Q current; stationary current with respect to static_angle.
-      
       emf_current_magnitude:
         type: float32
         doc: Best tracking estimate of the current induced by the EMF voltage.
@@ -337,30 +325,49 @@ definitions:
         type: float32
         doc: Variance of the EMF angle; used to determine if the EMF angle is too noisy to update.
 
-      p1_open_d_current:
+      fast_current_magnitude:
         type: float32
-        doc: Open loop D current rotating with open loop drive.
-      p1_open_q_current:
+        doc: Magnitude of the fast current vector.
+      fast_current_angle:
+        type: int32
+        doc: Angle of the fast current vector.
+      n1fast_current_magnitude:
         type: float32
-        doc: Open loop Q current rotating with open loop drive.
-      n1_open_d_current:
+        doc: |
+          Magnitude of the fast current at negative fast_speed; this is the effect of saliency
+          of the motor's magnetic path arrangement. The magnetic reluctance when a magnet is
+          aligned with the coil is lower than when the coil is aligned with the gap between magnets.
+          This causes inductance to vary with excitation angle relative to the rotor position. This
+          in turn causes a ripple in the inductor voltage that looks like it's spinning in the mirror
+          image of the rotor. This gives us very accurate axis information when the rotor is spinning
+          slowly.
+      n1fast_current_angle:
+        type: int32
+        doc: Angle of the fast current tracking at negative fast_speed.
+      p2fast_current_magnitude:
         type: float32
-        doc: Open loop D current rotating at negative speed of open loop drive.
-      n1_open_q_current:
+        doc: |
+          Magnitude of the fast current at twice the fast_speed; this is the effect of hysteresis
+          changes in the magnetic material due to the bias from the rotor magnet. Basically, the
+          iron material is closer to saturation where the rotor north pole magnets are, so the
+          inductance drops near saturation allowing higher current. The effect shows up at twice
+          probing speed when the motor is stationary and 3 times the rotor speed/fast_speed when
+          the motor is spinning. The effect scales with current and probing speed, so it's normally
+          only noticeable at medium frequencies and high probing pwm, but we can amplify it by
+          holding a static current and probing at a high frequency. The effect depends on the
+          absolute rotor position allowing us to determine the rotor alignment including direction.
+      p2fast_current_angle:
+        type: int32
+        doc: Angle of the fast current at twice the fast_speed.
+      p3fast_current_magnitude:
         type: float32
-        doc: Open loop Q current rotating at negative speed of open loop drive.
-      p2_open_d_current:
-        type: float32
-        doc: Open loop D current rotating at twice the speed of open loop drive.
-      p2_open_q_current:
-        type: float32
-        doc: Open loop Q current rotating at twice the speed of open loop drive.
-      p3_open_d_current:
-        type: float32
-        doc: Open loop D current rotating at three times the speed of open loop drive.
-      p3_open_q_current:
-        type: float32
-        doc: Open loop Q current rotating at three times the speed of open loop drive.
+        doc: |
+          Magnitude of the fast current at three times the fast_speed; I believe this is the effect
+          of hysteresis while the rotor is rotating. It's a very significant ripple we might wish
+          to correct for when driving the motor. Maybe it becomes quieter.
+      p3fast_current_angle:
+        type: int32
+        doc: Angle of the fast current at three times the fast_speed.
 
       residual_variance:
         type: float32
@@ -546,18 +553,18 @@ definitions:
       duration:
         type: uint16
         doc: Time in pwm periods to drive the motor before stopping.
-      open_pwm:
+      fast_pwm:
         type: float32
         doc: PWM or current value to use for driving the motor open loop.
-      open_speed:
+      fast_speed:
         type: float32
         doc: Open loop rotation speed.
-      static_pwm:
+      slow_pwm:
         type: float32
-        doc: Static PWM value.
-      static_angle:
-        type: int32
-        doc: Static angle for the motor.
+        doc: Slow speed PWM value.
+      slow_speed:
+        type: float32
+        doc: Slow speed for the motor.
           
   DriveSchedule:
     doc: Set a series of driver states to be executed by the motor in sequence.
@@ -661,11 +668,11 @@ definitions:
  
       resistance_ki:
         type: float32
-        doc: Integral gain for the phase resistance observer.
+        doc: Integral gain for the phase resistance and inductance observer.
 
-      inductance_ki:
+      dc_resistance_ki:
         type: float32
-        doc: Integral gain for the phase inductance observer.
+        doc: Integral gain for the dc resistance observer.
 
       inductance_saliency_ki:
         type: float32
@@ -678,6 +685,7 @@ definitions:
       hysteresis_loss_ki:
         type: float32
         doc: Iron loss factor integral gain.
+        
       hysteresis_angle_ki:
         type: float32
         doc: Iron loss angle integral gain.

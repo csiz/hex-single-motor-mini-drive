@@ -1211,6 +1211,21 @@ const plot_readout_flags = plot_lines({
   curve,
 });
 
+const plot_motor_values = plot_lines({
+  subtitle: "Motor Values",
+  description: "Various values related to the motor's operation.",
+  width: 1200, height: 400,
+  x: "time",
+  x_label: "Time (ms)",
+  y_label: "Value",
+  channels: [
+    {y: "readout_number_diff", label: "Readout Number Diff", color: colors_categories[0]},
+    {y: "rotations", label: "Rotations", color: colors_categories[1]},
+    {y: "learning_rate_multiplier", label: "Learning Rate Multiplier", color: colors_categories[9]},
+  ],
+  curve,
+});
+
 const plot_resistance_calibration = plot_lines({
   subtitle: "Resistance Calibration",
   description: "The calibration values for the motor's phase resistance.",
@@ -1239,6 +1254,26 @@ const plot_inductance_calibration = plot_lines({
   curve,
 });
 
+const plot_current_calibration = plot_lines({
+  subtitle: "Current Calibration",
+  description: "Calibration of motor currents.",
+  width: 1200, height: 300,
+  x: "time",
+  x_label: "Time (ms)",
+  y_label: "Current (A)",
+  channels: [
+    {y: "current_magnitude", label: "Current Magnitude", color: colors_categories[0]},
+    {y: "residual_stdev", label: "Residual Stdev", color: colors_categories[1]},
+    {y: "fast_current_magnitude", label: "Fast Current", color: colors_categories[2]},
+    {y: "slow_current_magnitude", label: "Slow Current", color: colors_categories[3]},
+    {y: "n1fast_current_magnitude", label: "N1 Fast Current", color: colors_categories[4]},
+    {y: "p2fast_current_magnitude", label: "P2 Fast Current", color: colors_categories[5]},
+    {y: "p3fast_current_magnitude", label: "P3 EMF Current", color: colors_categories[6]},
+    {y: "emf_current_magnitude", label: "EMF Current", color: colors_categories[7]},
+  ],
+  curve,
+})
+
 const plot_angles_calibration = plot_lines({
   subtitle: "Angles Calibration",
   description: "Calibration of motor angles.",
@@ -1248,103 +1283,103 @@ const plot_angles_calibration = plot_lines({
   y_label: "Angle (-pi to +pi)",
   y_domain: [-Math.PI, Math.PI],
   channels: [
-    {y: "angle", label: "Angle", color: colors.u},
-    {y: "saliency_angle", label: "Saliency Angle", color: colors.v},
-    {y: "hysteresis_angle", label: "Hysteresis Angle", color: colors.w},
+    {y: "angle", label: "Angle", color: colors_categories[0]},
+    {y: "saliency_angle", label: "Saliency Angle", color: colors_categories[1]},
+    {y: "hysteresis_angle", label: "Hysteresis Angle", color: colors_categories[2]},
+    {y: "emf_current_angle", label: "EMF Angle", color: colors_categories[3]},
     {y: (d) => normalize_radians(2.0 * d.angle) * 0.5, label: "Angle axis", color: colors_categories[4]},
+    {y: "fast_current_angle", label: "Fast Angle", color: colors_categories[5]},
+    {y: "slow_current_angle", label: "Slow Angle", color: colors_categories[6]},
+    {y: "n1fast_current_angle", label: "N1 Fast Angle", color: colors_categories[7]},
     {y: (d) => (d.saliency_angle * 0.5), label: "Saliency axis", color: colors_categories[8]},
     {y: (d) => normalize_radians(2.0 * d.hysteresis_angle) * 0.5, label: "Hysteresis axis", color: colors_categories[9]},
-  ],
-  curve,
-});
-
-const plot_motor_values = plot_lines({
-  subtitle: "Motor Values",
-  description: "Various values related to the motor's operation.",
-  width: 1200, height: 400,
-  x: "time",
-  x_label: "Time (ms)",
-  y_label: "Value",
-  channels: [
-    {y: "readout_number_diff", label: "Readout Number Diff", color: colors_categories[0]},
-    {y: "rotations", label: "Rotations", color: colors_categories[1]},
-    {y: "learning_rate_multiplier", label: "Learning Rate Multiplier", color: colors_categories[9]},
+    {y: "p2fast_current_angle", label: "P2 Fast Angle", color: colors_categories[11]},
+    {y: "p3fast_current_angle", label: "P3 EMF Angle", color: colors_categories[12]},
   ],
   curve,
 });
 
 
 
-const plot_rotating_with_p1_probe_angle = plot_lines({
-  subtitle: "Rotating Frame (+1 omega_probe)",
+const plot_rotating_with_fast_angle = plot_lines({
+  subtitle: "Rotating Frame (fast_angle)",
   description: "D and Q axis voltages.",
   width: 1200, height: 400,
   x: "time",
   x_label: "Time (ms)",
   y_label: "Current",
   channels: [
-    {y: "p1_open_d_drive_voltage", label: "D Drive Voltage", color: colors_categories[0]},
-    {y: "p1_open_q_drive_voltage", label: "Q Drive Voltage", color: colors_categories[1]},
-    {y: "p1_probe_d_current", label: "Instant D Current", color: colors_categories[2]},
-    {y: "p1_probe_q_current", label: "Instant Q Current", color: colors_categories[3]},
-    {y: "p1_open_d_current_from_n1", label: "D Current from N1", color: colors_categories[2]},
-    {y: "p1_open_q_current_from_n1", label: "Q Current from N1", color: colors_categories[3]},
-    {y: "p1_open_d_current", label: "D Current", color: colors_categories[4]},
-    {y: "p1_open_q_current", label: "Q Current", color: colors_categories[5]},
-    {y: "p1_expected_d_current", label: "Expected D Current", color: d3.color(colors_categories[4]).darker(1)},
-    {y: "p1_expected_q_current", label: "Expected Q Current", color: d3.color(colors_categories[5]).darker(1)},
+    {y: "fast_d_current", label: "Instant D Current", color: colors_categories[4]},
+    {y: "fast_q_current", label: "Instant Q Current", color: colors_categories[5]},
+    {y: "fast_expected_d_current", label: "Expected D Current", color: d3.color(colors_categories[4]).darker(1)},
+    {y: "fast_expected_q_current", label: "Expected Q Current", color: d3.color(colors_categories[5]).darker(1)},
   ],
   curve,
 });
 
-const plot_rotating_with_n1_probe_angle = plot_lines({
-  subtitle: "Rotating Frame (-1 omega_probe)",
+const plot_rotating_with_n1fast_angle = plot_lines({
+  subtitle: "Rotating Frame (-1 fast_angle)",
   description: "D and Q axis voltages.",
   width: 1200, height: 400,
   x: "time",
   x_label: "Time (ms)",
   y_label: "Current",
   channels: [
-    {y: "n1_open_d_current", label: "D Open Current", color: colors_categories[4]},
-    {y: "n1_open_q_current", label: "Q Open Current", color: colors_categories[5]},
-    {y: "n1_expected_d_current", label: "Expected D Current", color: d3.color(colors_categories[4]).darker(1)},
-    {y: "n1_expected_q_current", label: "Expected Q Current", color: d3.color(colors_categories[5]).darker(1)},
+    {y: "n1fast_d_current", label: "D Open Current", color: colors_categories[4]},
+    {y: "n1fast_q_current", label: "Q Open Current", color: colors_categories[5]},
+    {y: "n1fast_expected_d_current", label: "Expected D Current", color: d3.color(colors_categories[4]).darker(1)},
+    {y: "n1fast_expected_q_current", label: "Expected Q Current", color: d3.color(colors_categories[5]).darker(1)},
   ],
   curve,
 });
 
-const plot_rotating_with_p2_probe_angle = plot_lines({
-  subtitle: "Rotating Frame (+2 omega_probe)",
+const plot_rotating_with_p2fast_angle = plot_lines({
+  subtitle: "Rotating Frame (+2 fast_angle)",
   description: "D and Q axis voltages.",
   width: 1200, height: 400,
   x: "time",
   x_label: "Time (ms)",
   y_label: "Current",
   channels: [
-    {y: "p2_open_d_current", label: "D Open Current", color: colors_categories[4]},
-    {y: "p2_open_q_current", label: "Q Open Current", color: colors_categories[5]},
-    {y: "p2_expected_d_current", label: "Expected D Current", color: d3.color(colors_categories[4]).darker(1)},
-    {y: "p2_expected_q_current", label: "Expected Q Current", color: d3.color(colors_categories[5]).darker(1)},
+    {y: "p2fast_d_current", label: "D Open Current", color: colors_categories[4]},
+    {y: "p2fast_q_current", label: "Q Open Current", color: colors_categories[5]},
+    {y: "p2fast_expected_d_current", label: "Expected D Current", color: d3.color(colors_categories[4]).darker(1)},
+    {y: "p2fast_expected_q_current", label: "Expected Q Current", color: d3.color(colors_categories[5]).darker(1)},
   ],
   curve,
 });
 
-const plot_rotating_with_p3_probe_angle = plot_lines({
-  subtitle: "Rotating Frame (+3 omega_probe)",
+const plot_rotating_with_p3fast_angle = plot_lines({
+  subtitle: "Rotating Frame (+3 fast_angle)",
   description: "D and Q axis voltages.",
   width: 1200, height: 400,
   x: "time",
   x_label: "Time (ms)",
   y_label: "Current",
   channels: [
-    {y: "p3_open_d_current", label: "D Open Current", color: colors_categories[4]},
-    {y: "p3_open_q_current", label: "Q Open Current", color: colors_categories[5]},
-    {y: "p3_expected_d_current", label: "Expected D Current", color: d3.color(colors_categories[4]).darker(1)},
-    {y: "p3_expected_q_current", label: "Expected Q Current", color: d3.color(colors_categories[5]).darker(1)},
+    {y: "p3fast_d_current", label: "D Open Current", color: colors_categories[4]},
+    {y: "p3fast_q_current", label: "Q Open Current", color: colors_categories[5]},
+    {y: "p3fast_expected_d_current", label: "Expected D Current", color: d3.color(colors_categories[4]).darker(1)},
+    {y: "p3fast_expected_q_current", label: "Expected Q Current", color: d3.color(colors_categories[5]).darker(1)},
   ],
   curve,
 });
 
+const plot_rotating_with_emf_angle = plot_lines({
+  subtitle: "Rotating Frame (+EMF angle)",
+  description: "D and Q axis voltages.",
+  width: 1200, height: 400,
+  x: "time",
+  x_label: "Time (ms)",
+  y_label: "Current",
+  channels: [
+    {y: "emf_d_current", label: "D Open Current", color: colors_categories[4]},
+    {y: "emf_q_current", label: "Q Open Current", color: colors_categories[5]},
+    {y: "emf_expected_d_current", label: "Expected D Current", color: d3.color(colors_categories[4]).darker(1)},
+    {y: "emf_expected_q_current", label: "Expected Q Current", color: d3.color(colors_categories[5]).darker(1)},
+  ],
+  curve,
+});
 
 const plot_static_residuals = plot_lines({
   subtitle: "Static Residuals",
@@ -1359,6 +1394,8 @@ const plot_static_residuals = plot_lines({
     {y: "residual_stdev", label: "Residual Stdev", color: colors_categories[6]},
     {y: "emf_x_current", label: "EMF X", color: colors_categories[7]},
     {y: "emf_y_current", label: "EMF Y", color: colors_categories[8]},
+    {y: "slow_x_current", label: "Slow X", color: colors_categories[9]},
+    {y: "slow_y_current", label: "Slow Y", color: colors_categories[10]},
   ],
   curve,
 });
@@ -1380,14 +1417,16 @@ const monitoring_plots = {
   plot_dq0_voltages,
   plot_pwm_settings,
   plot_readout_flags,
+  plot_motor_values,
   plot_resistance_calibration,
   plot_inductance_calibration,
   plot_angles_calibration,
-  plot_motor_values,
-  plot_rotating_with_p1_probe_angle,
-  plot_rotating_with_n1_probe_angle,
-  plot_rotating_with_p2_probe_angle,
-  plot_rotating_with_p3_probe_angle,
+  plot_current_calibration,
+  plot_rotating_with_fast_angle,
+  plot_rotating_with_n1fast_angle,
+  plot_rotating_with_p2fast_angle,
+  plot_rotating_with_p3fast_angle,
+  plot_rotating_with_emf_angle,
   plot_static_residuals,
 };
 
@@ -1422,9 +1461,9 @@ const calibration_parameters = {
     label: "Resistance", 
     description: `The resistance of average phase coil.`
   },
-  inductance: {
-    label: "Phase Inductance", 
-    description: `The inductance of the motor's phases.`
+  dc_resistance: {
+    label: "DC Resistance", 
+    description: `The DC resistance of the motor's phases.`
   },
   inductance_saliency: {
     label: "Inductance Saliency", 
