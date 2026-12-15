@@ -9,9 +9,6 @@
 // Control data
 // ------------
 
-// Average out temperature reading for the main loop to calculate.
-extern float temperature_reading;
-
 // Angle adjustment from the main loop.
 extern int32_t external_angle_adjustment;
 
@@ -45,7 +42,3 @@ extern hex_mini_drive::DriveState default_drive_state;
 
 // Set an external angle adjustment for the motor control loop. Returns true if the adjustment was successfully set, false otherwise.
 bool set_angle_adjustment(int32_t const& adjustment);
-
-// Get the temperature sensor reading.
-float get_temperature();
-

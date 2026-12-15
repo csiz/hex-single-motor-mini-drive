@@ -11,9 +11,6 @@
 // Angle adjustment from the main loop.
 int32_t external_angle_adjustment = 0;
 
-// Average out temperature reading for the main loop to calculate.
-float temperature_reading = 0.f;
-
 hex_mini_drive::Info info = {/* all default to 0 */};
 
 hex_mini_drive::Calibration calibration = get_calibration();
@@ -34,8 +31,4 @@ bool set_angle_adjustment(int32_t const& adjustment){
     if (external_angle_adjustment) return false;
     external_angle_adjustment = adjustment;
     return true;
-}
-
-float get_temperature(){
-    return temperature_reading;
 }

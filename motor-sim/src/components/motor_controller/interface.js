@@ -1,7 +1,5 @@
 import {
   PWM_BASE,
-  CURRENT_UNITS_PER_AMP,
-  VOLTAGE_UNITS_PER_VOLT,
   UNIT_TEST_OUTPUT_SIZE,
   VERSION_STRING_SIZE,
   millis_per_cycle,
@@ -60,7 +58,8 @@ export function parse_readout(bare_readout, previous_readout) {
   // Unit Conversions
   // ----------------
 
-  const vcc_voltage = bare_readout.vcc_voltage / VOLTAGE_UNITS_PER_VOLT;
+  const vcc_voltage = bare_readout.vcc_voltage;
+  const temperature = calculate_temperature(bare_readout.temperature);
   
   const rotations = bare_readout.rotations;
   // Get electric angle data. Angle 0 means the rotor North is aligned when holding positive current on the U phase.
@@ -71,7 +70,7 @@ export function parse_readout(bare_readout, previous_readout) {
 
   // Get the raw readout values.
 
-  const zero_current = bare_readout.zero_current / CURRENT_UNITS_PER_AMP;
+  const zero_current = bare_readout.zero_current;
   
 
 
@@ -82,29 +81,29 @@ export function parse_readout(bare_readout, previous_readout) {
   const slow_pwm = bare_readout.slow_pwm;
   const slow_speed = speed_units_to_rotations_per_millisecond(bare_readout.slow_speed);
 
-  const x_current = bare_readout.x_current / CURRENT_UNITS_PER_AMP;
-  const y_current = bare_readout.y_current / CURRENT_UNITS_PER_AMP;
+  const x_current = bare_readout.x_current;
+  const y_current = bare_readout.y_current;
 
-  const slow_current_magnitude = bare_readout.slow_current_magnitude / CURRENT_UNITS_PER_AMP;
+  const slow_current_magnitude = bare_readout.slow_current_magnitude;
   const slow_current_angle = angle_units_to_radians(bare_readout.slow_current_angle);
 
-  const emf_current_magnitude = bare_readout.emf_current_magnitude / CURRENT_UNITS_PER_AMP;
+  const emf_current_magnitude = bare_readout.emf_current_magnitude;
   const emf_current_angle = angle_units_to_radians(bare_readout.emf_current_angle);
   const emf_speed = speed_units_to_rotations_per_millisecond(bare_readout.emf_speed);
   const emf_angle_stdev = angle_units_to_radians(Math.sqrt(bare_readout.emf_angle_variance));
   const emf_speed_stdev = speed_units_to_rotations_per_millisecond(Math.sqrt(bare_readout.emf_angle_variance));
 
-  const fast_current_magnitude = bare_readout.fast_current_magnitude / CURRENT_UNITS_PER_AMP;
+  const fast_current_magnitude = bare_readout.fast_current_magnitude;
   const fast_current_angle = angle_units_to_radians(bare_readout.fast_current_angle);
 
-  const n1fast_current_magnitude = bare_readout.n1fast_current_magnitude / CURRENT_UNITS_PER_AMP;
+  const n1fast_current_magnitude = bare_readout.n1fast_current_magnitude;
   const n1fast_current_angle = angle_units_to_radians(bare_readout.n1fast_current_angle);
-  const p2fast_current_magnitude = bare_readout.p2fast_current_magnitude / CURRENT_UNITS_PER_AMP;
+  const p2fast_current_magnitude = bare_readout.p2fast_current_magnitude;
   const p2fast_current_angle = angle_units_to_radians(bare_readout.p2fast_current_angle);
-  const p3fast_current_magnitude = bare_readout.p3fast_current_magnitude / CURRENT_UNITS_PER_AMP;
+  const p3fast_current_magnitude = bare_readout.p3fast_current_magnitude;
   const p3fast_current_angle = angle_units_to_radians(bare_readout.p3fast_current_angle);
 
-  const residual_stdev = Math.sqrt(bare_readout.residual_variance) / CURRENT_UNITS_PER_AMP;
+  const residual_stdev = Math.sqrt(bare_readout.residual_variance);
 
   // Additional computations
   // -----------------------
@@ -246,6 +245,7 @@ export function parse_readout(bare_readout, previous_readout) {
     // Reference readout in adc units
     ref_readout,
     vcc_voltage,
+    temperature,
     
     angle,
     predicted_angle,
@@ -375,25 +375,24 @@ export function parse_info(bare_info) {
 
   return {
     ...bare_info,
-    temperature: calculate_temperature(bare_info.temperature),
   };
 }
 
 export function parse_calibration(bare_calibration) {
   return {
     ...bare_calibration,
-    u_current_zero: bare_calibration.u_current_zero / CURRENT_UNITS_PER_AMP,
-    v_current_zero: bare_calibration.v_current_zero / CURRENT_UNITS_PER_AMP,
-    w_current_zero: bare_calibration.w_current_zero / CURRENT_UNITS_PER_AMP,
+    u_current_zero: bare_calibration.u_current_zero,
+    v_current_zero: bare_calibration.v_current_zero,
+    w_current_zero: bare_calibration.w_current_zero,
   };
 } 
 
 export function make_calibration(calibration){
   return {
     ...calibration,
-    u_current_zero: calibration.u_current_zero * CURRENT_UNITS_PER_AMP,
-    v_current_zero: calibration.v_current_zero * CURRENT_UNITS_PER_AMP,
-    w_current_zero: calibration.w_current_zero * CURRENT_UNITS_PER_AMP,
+    u_current_zero: calibration.u_current_zero,
+    v_current_zero: calibration.v_current_zero,
+    w_current_zero: calibration.w_current_zero,
   };
 }
 
@@ -401,10 +400,10 @@ export function parse_calibration_instance(bare_calibration_instance){
   return {
     ...bare_calibration_instance,
     target_speed: speed_units_to_rotations_per_millisecond(bare_calibration_instance.target_speed),
-    avg_voltage: Math.sqrt(bare_calibration_instance.avg_square_voltage) / VOLTAGE_UNITS_PER_VOLT,
-    avg_current: Math.sqrt(bare_calibration_instance.avg_square_current) / CURRENT_UNITS_PER_AMP,
-    avg_error: Math.sqrt(bare_calibration_instance.avg_square_error) / VOLTAGE_UNITS_PER_VOLT,
-    gradients_dot: Math.sign(bare_calibration_instance.gradients_dot) * Math.sqrt(Math.abs(bare_calibration_instance.gradients_dot)) / VOLTAGE_UNITS_PER_VOLT,
+    avg_voltage: Math.sqrt(bare_calibration_instance.avg_square_voltage),
+    avg_current: Math.sqrt(bare_calibration_instance.avg_square_current),
+    avg_error: Math.sqrt(bare_calibration_instance.avg_square_error),
+    gradients_dot: Math.sign(bare_calibration_instance.gradients_dot) * Math.sqrt(Math.abs(bare_calibration_instance.gradients_dot)),
     saliency_angle: angle_units_to_radians(bare_calibration_instance.saliency_angle),
     hysteresis_angle: angle_units_to_radians(bare_calibration_instance.hysteresis_angle),
   }

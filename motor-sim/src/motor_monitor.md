@@ -355,7 +355,7 @@ const quickselect_angle_buttons = Inputs.button(
 
 // Choose the torque target for torque driving modes.
 const command_torque_current_slider = inputs_wide_range([0, max_drive_current], {value: 0.750, step: 0.010, label: "Command torque (Amps):"});
-const command_torque_current = transformed_input_value(command_torque_current_slider, (amps) => amps * CURRENT_UNITS_PER_AMP);
+const command_torque_current = Generators.input(command_torque_current_slider);
 
 // Choose the position for target seeking.
 const command_seek_rotation_slider = inputs_wide_range([-1024, +1024], {value: 0, step: 1, label: "Seek angle (rotations):"});
@@ -1668,34 +1668,6 @@ const calibration_parameters_input = Object.fromEntries(
       label: "Current Variance",
       description: "The measurement noise for the resistance current sensing, values under this threshold are likely 0."
     }],
-    ["inductance_variance", {
-      label: "Inductance Variance",
-      description: "We want our measurement error to be above this noise variance to count as a signal."
-    }],
-    ["voltage_variance", {
-      label: "Voltage Variance",
-      description: "Expected baseline variance of our voltage measurements."
-    }],
-    ["hysteresis_variance", {
-      label: "Hysteresis Variance",
-      description: "Minimum square of the inductance excitation to consider it significant."
-    }],
-    ["multiplier_stable_threshold", {
-      label: "Multiplier Stable Threshold",
-      description: "Threshold for stable multiplier."
-    }],
-    ["multiplier_change", {
-      label: "Multiplier Change",
-      description: "Change rate for the multiplier."
-    }],
-    ["multiplier_cap_decay", {
-      label: "Multiplier Cap Decay",
-      description: "Decay rate for the multiplier cap."
-    }],
-    ["excitation_threshold", {
-      label: "Excitation Threshold",
-      description: "Threshold for excitation."
-    }],
     ["current_offset_maximum", {
       label: "Current Offset Maximum",
       description: "Maximum allowable current offset to adjust the current sensing bias from 0."
@@ -1704,7 +1676,11 @@ const calibration_parameters_input = Object.fromEntries(
       label: "Zero Current KI", 
       description: "Integral gain for the zero current observer; helps in accurately estimating the zero current offset for each motor phase."
     }],
-    ["resistance_ki", {
+    ["variance_ki", {
+      label: "Variance KI",
+      description: "Integral gain for the residual variance."
+    }],
+    ["ac_resistance_ki", {
       label: "Phase Resistance KI",
       description: "Integral gain for phase resistance estimation. Helps in accurately estimating the resistance of each motor phase in star configuration."
     }],
@@ -1712,25 +1688,41 @@ const calibration_parameters_input = Object.fromEntries(
       label: "DC Resistance KI",
       description: "Integral gain for DC resistance estimation."
     }],
-    ["inductance_saliency_ki", {
+    ["saliency_ki", {
       label: "Inductance Saliency KI",
       description: "Integral gain for the inductance saliency observer; helps in accurately estimating the saliency in the inductance measurement."
     }],
-    ["saliency_angle_ki", {
-      label: "Saliency Angle KI",
-      description: "Integral gain for saliency angle estimation. To be explained later..."
+    ["angle_from_saliency_ki", {
+      label: "Angle from Saliency KI",
+      description: "Integral gain for the angle estimated from the saliency effect. Controls how fast we adjust the PWM to compensate for the saliency angle."
     }],
-    ["hysteresis_loss_ki", {
-      label: "Hysteresis Loss KI",
+    ["hysteresis_ki", {
+      label: "Hysteresis KI",
       description: "Integral gain for hysteresis loss."
     }],
-    ["hysteresis_angle_ki", {
-      label: "Hysteresis Loss Angle KI",
-      description: "Integral gain for hysteresis loss angle."
+    ["angle_from_hysteresis_ki", {
+      label: "Angle from Hysteresis KI",
+      description: "Integral gain for angle from hysteresis."
     }],
-    ["eddy_resistance_ki", {
+    ["emf_ki", {
       label: "Eddy Resistance KI",
       description: "Integral gain for eddy resistance."
+    }],
+    ["emf_speed_ki", {
+      label: "EMF Speed KI",
+      description: "Integral gain for the emf speed observer."
+    }],
+    ["angle_from_emf_ki", {
+      label: "Angle from EMF KI",
+      description: "Integral gain for the angle and angular speed estimated from EMF."
+    }],
+    ["emf_detected_threshold", {
+      label: "EMF Detected Threshold",
+      description: "Threshold for the emf detection."
+    }],
+    ["emf_angle_fix_threshold", {
+      label: "EMF Angle Fix Threshold",
+      description: "Threshold for the EMF angle when we suspect we might have fixed onto the EMF signal."
     }],
     ["motor_constant_ki", {
       label: "Motor Constant KI", 
@@ -1865,18 +1857,6 @@ const control_parameters_input = Object.fromEntries(
       label: "Power Draw KI",
       description: "Power draw integral gain. How fast we average the power draw to avoid spikes."
     }],
-    ["angle_from_emf_ki", {
-      label: "Angle from EMF KI",
-      description: "Integral gain for the angle and angular speed estimated from EMF."
-    }],
-    ["loop_fast_ki", {
-      label: "Loop Fast KI",
-      description: "Integral gain for fast changing values in the tight control loop."
-    }],
-    ["loop_slow_ki", {
-      label: "Loop Slow KI",
-      description: "Integral gain for slow changing values in the control loop."
-    }],
     ["angle_from_hall_ki", {
       label: "Position adjustment from hall angle KI", 
       description: "Integral gain for the angle adjustment based on the hall sensors."
@@ -1885,29 +1865,6 @@ const control_parameters_input = Object.fromEntries(
       label: "Lead Angle Control KI",
       description: "Lead angle control gain. The lead angle controls how far ahead we drive the voltage for maximum torque/efficiency."
     }],
-    ["angle_from_saliency_ki", {
-      label: "Angle from Saliency KI",
-      description: "Integral gain for the angle estimated from the saliency effect. Controls how fast we adjust the PWM to compensate for the saliency angle."
-    }],
-    ["angle_from_hysteresis_ki", {
-      label: "Angle from Hysteresis KI",
-      description: "Integral gain for angle from hysteresis."
-    }],
-    ["emf_min_speed", {
-      label: "EMF Minimum Angular Speed",
-      description: `Minimum detectable angular speed for EMF detection. This value also determines
-        the maximum reliable angular speed variance. It also determines how fast we probe
-        for EMF when HFI is disabled and we must rely on spinning the motor to generate a
-        detectable EMF signal.`
-    }],
-    ["emf_uncertainty_threshold", {
-      label: "EMF Uncertainty Threshold",
-      description: `When we detect incosistent EMF measurements (static EMF or high correlation with
-        the drive voltage) we need to re-enable calibration in order to isolate differing
-        resistance or inductance from the observed EMF measurements. We use a counter for
-        each inconsistent reading and this threshold determines when we must act.`
-    }],
-    
     ["torque_control_ki", {
       label: "Torque Control KI",
       description: "Torque control gain. Controls how fast we adjust the PWM to achieve the desired torque."
@@ -1947,18 +1904,6 @@ const control_parameters_input = Object.fromEntries(
     ["seek_kd", {
       label: "Seek KD",
       description: "Seek via torque derivative gain. Dampening factor to lower torque when the error is decreasing quickly."
-    }],
-    ["emf_speed_constant_ki", {
-      label: "EMF Speed Constant KI",
-      description: "EMF speed constant integral gain. Controls how fast we adjust for errors in the back EMF estimation."
-    }],
-    ["emf_angle_suspected_threshold", {
-      label: "EMF Speed Constant Suspected Threshold",
-      description: "Threshold for suspecting errors in the EMF speed constant estimation."
-    }],
-    ["emf_speed_constant_confirmed_threshold", {
-      label: "EMF Speed Constant Confirmed Threshold",
-      description: "Threshold for confirming the EMF speed constant estimation."
     }],
   ].map(([key, {label, description}]) => {
 
@@ -2098,7 +2043,7 @@ import {normalize_radians} from "./components/motor_controller/angular_math.js";
 import {MessageCode, prompt_com_port_get_index, default_ws_uri, MotorController} from "./components/motor_controller/motor_controller.js";
 
 import {
-  PWM_BASE, HISTORY_SIZE, CURRENT_UNITS_PER_AMP, VOLTAGE_UNITS_PER_VOLT, ENABLE_ALL_OUTPUTS, DISABLE_ALL_OUTPUTS,
+  PWM_BASE, HISTORY_SIZE, ENABLE_ALL_OUTPUTS, DISABLE_ALL_OUTPUTS,
   pwm_cycles_per_second, cycles_per_millisecond, millis_per_cycle, max_timeout, pwm_period, 
   radians_to_angle_units, 
   rotations_per_millisecond_to_speed_units,

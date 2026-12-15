@@ -127,7 +127,7 @@ void ADC1_2_IRQHandler(void){
     // Average the temperature readings since we are sampling quicker than the manufacturer indicates.
     // We can't extend the sampling time longer than it is set at the moment (about half the recommendation),
     // so we have to massage the readings for noise. Temperature varies slowly anyway.
-    temperature_reading = ewma(temperature_reading, adc_readings.temp_readout, 0.125f);
+    readout.temperature = ewma(readout.temperature, adc_readings.temp_readout, 0.125f);
 
 
     // Calculate calibrated currents.
@@ -241,11 +241,11 @@ void ADC1_2_IRQHandler(void){
     const int32_t adjusted_fast_angle = readout.fast_angle - static_cast<int32_t>(0.5f * readout.fast_speed);
     const int32_t adjusted_slow_angle = readout.slow_angle - static_cast<int32_t>(0.5f * readout.slow_speed);
 
-    const int32_t absolute_slow_angle = adjusted_slow_angle + readout.slow_current_angle;
-    const int32_t absolute_fast_angle = adjusted_fast_angle + readout.fast_current_angle;
-    const int32_t absolute_n1fast_angle = -adjusted_fast_angle + readout.n1fast_current_angle;
-    const int32_t absolute_p2fast_angle = 2 * adjusted_fast_angle + readout.p2fast_current_angle;
-    const int32_t absolute_p3fast_angle = 3 * adjusted_fast_angle + readout.p3fast_current_angle;
+    const int32_t absolute_slow_angle = readout.slow_current_angle + adjusted_slow_angle;
+    const int32_t absolute_fast_angle = readout.fast_current_angle + adjusted_fast_angle;
+    const int32_t absolute_n1fast_angle = readout.n1fast_current_angle - adjusted_fast_angle;
+    const int32_t absolute_p2fast_angle = readout.p2fast_current_angle + 2 * adjusted_fast_angle;
+    const int32_t absolute_p3fast_angle = readout.p3fast_current_angle + 3 * adjusted_fast_angle;
 
     const float fast_sin = get_sin(absolute_fast_angle);
     const float fast_cos = get_cos(absolute_fast_angle);
@@ -300,7 +300,7 @@ void ADC1_2_IRQHandler(void){
     readout.residual_variance = ewma(
         readout.residual_variance,
         square(x_residual) + square(y_residual),
-        control_parameters.loop_fast_ki
+        calibration_parameters.variance_ki
     );
 
     std::tie(readout.emf_current_magnitude, readout.emf_current_angle) = vector_gradient_descent(
@@ -311,14 +311,14 @@ void ADC1_2_IRQHandler(void){
         cos_emf,
         sin_emf,
         angle_scaling,
-        control_parameters.loop_slow_ki,
+        calibration_parameters.emf_ki,
         emf_tracking
     );
 
     // Check if the EMF angle is relatively stable. This is a proxy for detecting emf because at 0 speed, 0 emf, and
     // random noise readings for the u, v, w phases we should detect a random emf voltage of very low magnitude. Which
     // causes the angle to jump wildy and stabilize at about 90degree sqrt(variance).
-    const bool emf_detected = square(readout.emf_current_magnitude) > 4 * readout.residual_variance;
+    const bool emf_detected = square(readout.emf_current_magnitude) > (readout.residual_variance * calibration_parameters.emf_detected_threshold);
 
     const int32_t emf_angle_error = readout.emf_current_angle - predicted_emf_current_angle;
     
@@ -326,19 +326,19 @@ void ADC1_2_IRQHandler(void){
     readout.emf_angle_variance = ewma(
         readout.emf_angle_variance,
         square(emf_detected ? emf_angle_error : quarter_circle),
-        control_parameters.loop_slow_ki
+        calibration_parameters.emf_ki
     );
     
     // We are computing the angle variance after averaging out the x and y components, so the angle error is proportionally smaller too.
     // Compensate by the square of the adjustment factor to get a scaled variance threshold.
-    const float angle_variance_threshold = square(control_parameters.loop_slow_ki) * control_parameters.emf_angle_suspected_threshold;
+    const float angle_variance_threshold = square(calibration_parameters.emf_ki) * calibration_parameters.emf_angle_fix_threshold;
     
     const bool emf_angle_fix = readout.emf_angle_variance < angle_variance_threshold;
 
     readout.emf_speed = ewma(
         readout.emf_speed,
         emf_angle_fix * (readout.emf_speed + emf_angle_error),
-        control_parameters.loop_slow_ki
+        calibration_parameters.emf_speed_ki
     );
 
     // Declare that we have an EMF fix if our speed is greater than the measurment error.
@@ -364,7 +364,7 @@ void ADC1_2_IRQHandler(void){
         fast_cos,
         fast_sin,
         angle_scaling,
-        calibration_parameters.resistance_ki,
+        calibration_parameters.ac_resistance_ki,
         fast_is_active
     );
 
@@ -376,7 +376,7 @@ void ADC1_2_IRQHandler(void){
         n1fast_cos,
         n1fast_sin,
         angle_scaling,
-        calibration_parameters.inductance_saliency_ki,
+        calibration_parameters.saliency_ki,
         fast_is_active
     );
 
@@ -388,7 +388,7 @@ void ADC1_2_IRQHandler(void){
         p2fast_cos,
         p2fast_sin,
         angle_scaling,
-        calibration_parameters.hysteresis_loss_ki,
+        calibration_parameters.hysteresis_ki,
         fast_is_active
     );
 
@@ -400,7 +400,7 @@ void ADC1_2_IRQHandler(void){
         p3fast_cos,
         p3fast_sin,
         angle_scaling,
-        calibration_parameters.hysteresis_loss_ki,
+        calibration_parameters.hysteresis_ki,
         fast_is_active
     );
 
@@ -408,7 +408,7 @@ void ADC1_2_IRQHandler(void){
     // ------------
 
     // Integrate the EMF position error only if we're detecting EMF.
-    const int32_t emf_angle_adjustment = emf_fix * control_parameters.angle_from_emf_ki *
+    const int32_t emf_angle_adjustment = emf_fix * calibration_parameters.angle_from_emf_ki *
         (readout.emf_current_angle + sign(readout.emf_speed) * quarter_circle - readout.predicted_angle);
 
 
@@ -426,7 +426,7 @@ void ADC1_2_IRQHandler(void){
     readout.rotor_speed = ewma(
         readout.rotor_speed,
         emf_fix * readout.emf_speed,
-        control_parameters.angle_from_emf_ki
+        calibration_parameters.angle_from_emf_ki
     );
 
     const int32_t total_angle_change = readout.angle - old_angle;

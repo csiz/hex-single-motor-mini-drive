@@ -14,16 +14,16 @@
 // -----------------------------
 
 // 6A max DQ0 driving current.
-constexpr float max_drive_current = hex_mini_drive::CURRENT_UNITS_PER_AMP * 6.0;
+constexpr float max_drive_current = 6.0;
 
 // 32W max drive power.
 constexpr float max_drive_power = 32.0;
 
 // Maximum voltage we can put on the VCC line before any component is out of rating.
-constexpr float max_vcc_voltage = hex_mini_drive::VOLTAGE_UNITS_PER_VOLT * 28;
+constexpr float max_vcc_voltage = 28;
 
 // Expected VCC voltage.
-constexpr float nominal_vcc_voltage = hex_mini_drive::VOLTAGE_UNITS_PER_VOLT * 20;
+constexpr float nominal_vcc_voltage = 20;
 
 // Angle base is the max uint32_t + 1, so we need to express it as float: std::pow(2, angle_bit_count).
 constexpr float angle_base = 4294967296.f;
@@ -157,19 +157,13 @@ constexpr float amplifier_gain = 20.0f;
 //   Vout = adc_voltage_reference * (adc_current_readout / adc_max_value).
 // So the current is:
 //   Iload = (Vout - Vref) / (Rsense * GAIN) = adc_voltage_reference * (adc_readout_diff / adc_max_value) / (Rsense * GAIN).
-constexpr float adc_to_current_units = hex_mini_drive::CURRENT_UNITS_PER_AMP * adc_voltage_reference / (adc_max_value * current_shunt_resistance * amplifier_gain);
+constexpr float adc_to_current_units = adc_voltage_reference / (adc_max_value * current_shunt_resistance * amplifier_gain);
 
 // Maximum current we can measure per phase using our setup. This is less than
 // the total adc resolution span because the amplifier is referenced to half 3.3V while
 // the adc of the chip is referenced to its internal 2.9V voltage reference. And can
 // therefore only measure up to 2.9V. We could measure higher negative currents though.
-constexpr float max_measured_current = hex_mini_drive::CURRENT_UNITS_PER_AMP * (adc_voltage_reference - amplifier_voltage_reference) / (current_shunt_resistance * amplifier_gain);
-
-constexpr float max_representable_current = 2147483648.0f; // (2^31)
-
-constexpr float max_representable_current_amps = max_representable_current / hex_mini_drive::CURRENT_UNITS_PER_AMP;
-
-static_assert(max_representable_current > max_measured_current);
+constexpr float max_measured_current = (adc_voltage_reference - amplifier_voltage_reference) / (current_shunt_resistance * amplifier_gain);
 
 static_assert(max_drive_current < max_measured_current, "We must be able to measure the maximum driving current.");
 
@@ -183,24 +177,10 @@ static_assert(max_drive_current < max_measured_current, "We must be able to meas
 constexpr float vcc_divider = 10.0f/110.0f;
 
 // Conversion factor for the voltage readout from the ADC.
-constexpr float voltage_conversion = hex_mini_drive::VOLTAGE_UNITS_PER_VOLT * adc_voltage_reference / (adc_max_value * vcc_divider);
-
-// Current conversion back to amps.
-constexpr float amps_per_current_units = 1.0f / hex_mini_drive::CURRENT_UNITS_PER_AMP;
-
-constexpr float amps_per_current_units_square = square(amps_per_current_units);
-
-// Voltage conversion back to volts.
-constexpr float volts_per_voltage_units = 1.0f / hex_mini_drive::VOLTAGE_UNITS_PER_VOLT;
-
-// Conversion factor between current and phase resistance voltage.
-constexpr float current_to_voltage_units = hex_mini_drive::VOLTAGE_UNITS_PER_VOLT / hex_mini_drive::CURRENT_UNITS_PER_AMP;
-
-// Directly convert voltage * current to power in Watts.
-constexpr float voltage_mul_current_to_power = 1.0f / (hex_mini_drive::VOLTAGE_UNITS_PER_VOLT * hex_mini_drive::CURRENT_UNITS_PER_AMP);
+constexpr float voltage_conversion = adc_voltage_reference / (adc_max_value * vcc_divider);
 
 // Our dq0 transformation is the power variant form which needs to be corrected by a factor of 3/2.
-constexpr float dq0_voltage_mul_current_to_power = voltage_mul_current_to_power * 3.0f / 2.0f;
+constexpr float dq0_voltage_mul_current_to_power = 3.0f / 2.0f;
 
 // Maximum measurable voltage by the ADC given the voltage divider and reference voltage.
 constexpr float max_measured_voltage = adc_max_value * voltage_conversion;
@@ -342,20 +322,15 @@ constexpr float radians_per_second_to_speed_units = 1.f / speed_units_to_radians
 // ---------------------------------
 
 // Conversion factor between current difference and the implied inductor voltage given the phase inductance (V = L * di/dt).
-constexpr float current_diff_to_voltage_units = pwm_cycles_per_second *
-    hex_mini_drive::VOLTAGE_UNITS_PER_VOLT / hex_mini_drive::CURRENT_UNITS_PER_AMP;
+constexpr float current_diff_to_voltage_units = pwm_cycles_per_second;
 
 constexpr float current_diff_to_voltage_units_square = square(current_diff_to_voltage_units);
 
-// Conversion factor to hysteresis effect; hysteresis is Ohm*Henri and we multiply with current and current_diff units and want voltage.
-constexpr float hysteresis_conversion = voltage_mul_current_to_power * hex_mini_drive::VOLTAGE_UNITS_PER_VOLT;
-
-constexpr float hysteresis_conversion_square = square(hysteresis_conversion);
 
 // Conversion factor from speed units to voltage units prefix for motor constant.
-constexpr float emf_motor_constant_conversion = hex_mini_drive::VOLTAGE_UNITS_PER_VOLT * speed_units_to_radians_per_second;
+constexpr float emf_motor_constant_conversion = speed_units_to_radians_per_second;
 
-constexpr float emf_speed_constant_conversion = radians_per_second_to_speed_units / hex_mini_drive::VOLTAGE_UNITS_PER_VOLT;
+constexpr float emf_speed_constant_conversion = radians_per_second_to_speed_units;
 
 
 constexpr float emf_speed_constant_conversion_inverse = 1.f / emf_speed_constant_conversion;
@@ -387,7 +362,7 @@ constexpr float current_diff_measurement_stdev = 16 * adc_to_current_units;
 // Precomputed conversion for inductance noise. Units of voltage per current (difference) per time step.
 constexpr float inductance_measurement_stdev = current_diff_measurement_stdev * current_diff_to_voltage_units;
 
-constexpr float hysteresis_stdev = 16 * current_measurement_stdev * inductance_measurement_stdev * hysteresis_conversion;
+constexpr float hysteresis_stdev = 16 * current_measurement_stdev * inductance_measurement_stdev;
 
 // The noise of our applied voltage is a few units from the maximum we can use.
 constexpr float voltage_output_stdev = 2.f * nominal_vcc_voltage * half_pwm_base_inverse;
@@ -451,22 +426,20 @@ const hex_mini_drive::Calibration default_calibration = {
 
 const hex_mini_drive::CalibrationParameters default_calibration_parameters = {
     .current_variance = default_current_variance,
-    .inductance_variance = default_inductance_variance,
-    .voltage_variance = default_voltage_variance,
-    .hysteresis_variance = default_hysteresis_variance,
-    .multiplier_stable_threshold = 0.001f,
-    .multiplier_change = std::pow(2, -10),
-    .multiplier_cap_decay = std::pow(2, -14),
-    .excitation_threshold = 0.2f,
     .current_offset_maximum = 16 * adc_to_current_units,
     .zero_current_ki = std::pow(2, -16),
-    .resistance_ki = std::pow(2, -4),
+    .variance_ki = std::pow(2, -4),
+    .ac_resistance_ki = std::pow(2, -4),
     .dc_resistance_ki = std::pow(2, -8),
-    .inductance_saliency_ki = std::pow(2, -6),
-    .saliency_angle_ki = std::pow(2, -7),
-    .hysteresis_loss_ki = std::pow(2, -8),
-    .hysteresis_angle_ki = std::pow(2, -8),
-    .eddy_resistance_ki = 0,
+    .saliency_ki = std::pow(2, -6),
+    .angle_from_saliency_ki = std::pow(2, -4),
+    .hysteresis_ki = std::pow(2, -8),
+    .angle_from_hysteresis_ki = std::pow(2, -6),
+    .emf_ki = std::pow(2, -6),
+    .emf_speed_ki = std::pow(2, -6),
+    .angle_from_emf_ki = std::pow(2, -5),
+    .emf_detected_threshold = 4.0f,
+    .emf_angle_fix_threshold = square(quarter_circle / 3),
     .motor_constant_ki = std::pow(2, -10),
     .stats_ki = std::pow(2, -8),
     .instance_duration = max_duration / 4,
@@ -487,34 +460,21 @@ const hex_mini_drive::CalibrationParameters default_calibration_parameters = {
 const hex_mini_drive::ControlParameters default_control_parameters = {
     .rotation_zero = 0,
     .angle_zero = 0,
-    // Option to flip the motor direction.
-    .motor_direction = +1,
+    .motor_direction = +1, // Option to flip the motor direction.
     .angle_probing_interval = 0.010f * pwm_cycles_per_second,
     .angle_probing_pwm = 48.0f,
     .angle_probing_sweep_duration = 48,
     .angle_probing_speed = angle_base / 12,
 
-    .vcc_undervoltage = 8.0f * hex_mini_drive::VOLTAGE_UNITS_PER_VOLT,
+    .vcc_undervoltage = 8.0f,
     .max_resistive_power = 16.0f,
     .max_power_draw = max_drive_power,
     .resistive_power_ki = std::pow(2, -12),
     .power_draw_ki = std::pow(2, -10),
-
-    // Rotor control gains.
-    .angle_from_emf_ki = std::pow(2, -5),
-    // Gain for the angular speed, it should be much lower than the angle gain to average out the noise.
-    .loop_fast_ki = std::pow(2, -4),
-    .loop_slow_ki = std::pow(2, -6),
-    // Gain for angle adjustments from hall sensors.
     .angle_from_hall_ki = std::pow(2, -4),
     .lead_angle_control_ki = std::pow(2, -8),
-    .angle_from_saliency_ki = std::pow(2, -4),
-    .angle_from_hysteresis_ki = std::pow(2, -6),
 
-    .emf_min_speed = 25.f * angle_base / static_cast<float>(pwm_cycles_per_second),
-    .emf_uncertainty_threshold = 256,
-
-    .torque_control_ki = 1.0f * amps_per_current_units,
+    .torque_control_ki = 1.0f,
     .torque_control_kff = 0.1f,
 
     .battery_power_control_ki = 4.0f,
@@ -529,8 +489,5 @@ const hex_mini_drive::ControlParameters default_control_parameters = {
     .seek_kp = 1.0f,
     .seek_kd = 0.0f,
 
-    .emf_speed_constant_ki = std::pow(2, -7),
-    .emf_angle_suspected_threshold = square(quarter_circle / 3),
-    .emf_speed_constant_confirmed_threshold = 1.0f,
 
 };

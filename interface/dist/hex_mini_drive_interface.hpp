@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.254.0";
+constexpr char const* VERSION_STRING = "0.258.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -123,10 +123,6 @@ constexpr uint32_t UNIT_TEST_OUTPUT_SIZE = 248;
 
 constexpr uint32_t DRIVE_SCHEDULE_SIZE = 6;
 
-constexpr float CURRENT_UNITS_PER_AMP = 100000000;
-
-constexpr float VOLTAGE_UNITS_PER_VOLT = 100000000;
-
 constexpr int32_t CLOCK_FREQUENCY = 144000000;
 
 constexpr int32_t PWM_BASE = 3072;
@@ -202,8 +198,10 @@ struct Readout {
   // readouts as seen by the amplifier. The phase readouts are relative to this voltage
   // so if this is quite noisy then the phases will also be noisy. We must track it!
   int16_t ref_readout;
-  // Instantaneous VCC voltage readout (ADC value); from resistance divider.
+  // Instantaneous VCC voltage readout; from resistance divider.
   float vcc_voltage;
+  // Averaged temperature reading from the internal temperature sensor.
+  float temperature;
   // Integrated number of EMF deduced rotor angle rotations since startup.
   int32_t rotations;
   // Best estimate for the rotor magnetic angle; after updating.
@@ -304,6 +302,8 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 2;
   write_float32(buffer + offset, value.vcc_voltage);;
   offset += 4;
+  write_float32(buffer + offset, value.temperature);;
+  offset += 4;
   write_int32(buffer + offset, value.rotations);;
   offset += 4;
   write_int32(buffer + offset, value.angle);;
@@ -389,6 +389,8 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   result.ref_readout = read_int16(buffer + offset);
   offset += 2;
   result.vcc_voltage = read_float32(buffer + offset);
+  offset += 4;
+  result.temperature = read_float32(buffer + offset);
   offset += 4;
   result.rotations = read_int32(buffer + offset);
   offset += 4;
@@ -485,8 +487,6 @@ struct Info {
   float adc_update_rate;
   // Average size of the readout batch processed per main loop iteration.
   float average_buffer_fill_rate;
-  // Temperature readout from the internal temperature sensor.
-  float temperature;
 };
 
 static inline void write_Info(uint8_t * buffer, Info const& value) {
@@ -496,8 +496,6 @@ static inline void write_Info(uint8_t * buffer, Info const& value) {
   write_float32(buffer + offset, value.adc_update_rate);;
   offset += 4;
   write_float32(buffer + offset, value.average_buffer_fill_rate);;
-  offset += 4;
-  write_float32(buffer + offset, value.temperature);;
   offset += 4;
 }
 static inline Info read_Info(uint8_t const* buffer) {
@@ -510,8 +508,6 @@ static inline Info read_Info(uint8_t const* buffer) {
   result.adc_update_rate = read_float32(buffer + offset);
   offset += 4;
   result.average_buffer_fill_rate = read_float32(buffer + offset);
-  offset += 4;
-  result.temperature = read_float32(buffer + offset);
   offset += 4;
   return result;
 }
@@ -988,40 +984,36 @@ static inline SetStateSeekAngle read_SetStateSeekAngle(uint8_t const* buffer) {
 }
 // Parameters for motor calibration.
 struct CalibrationParameters {
-  // The measurement noise for the resistance current sensing, values under this threshold are likely 0.
+  // The expected baseline measurement noise for the current readings.
   float current_variance;
-  // We want our measurement error to be above this noise variance to count as a signal.
-  float inductance_variance;
-  // Expected baseline variance of our voltage measurements.
-  float voltage_variance;
-  // Minimum square of the inductance excitation to consider it significant.
-  float hysteresis_variance;
-  // Threshold for stable multiplier.
-  float multiplier_stable_threshold;
-  // Change rate for the multiplier.
-  float multiplier_change;
-  // Decay rate for the multiplier cap.
-  float multiplier_cap_decay;
-  // Threshold for excitation.
-  float excitation_threshold;
   // Maximum allowable current offset to adjust the current sensing bias from 0.
   float current_offset_maximum;
   // Integral gain for the zero current adjustment.
   float zero_current_ki;
-  // Integral gain for the phase resistance and inductance observer.
-  float resistance_ki;
-  // Integral gain for the dc resistance observer.
+  // Integral gain for the residual variance.
+  float variance_ki;
+  // Integral gain for the AC resistance and inductance observer.
+  float ac_resistance_ki;
+  // Integral gain for the DC resistance observer.
   float dc_resistance_ki;
   // Integral gain for the inductance saliency observer.
-  float inductance_saliency_ki;
-  // Integral gain for the saliency angle observer.
-  float saliency_angle_ki;
+  float saliency_ki;
+  // Integral gain for the influence of the saliency angle on the rotor_angle.
+  float angle_from_saliency_ki;
   // Iron loss factor integral gain.
-  float hysteresis_loss_ki;
-  // Iron loss angle integral gain.
-  float hysteresis_angle_ki;
+  float hysteresis_ki;
+  // Iron loss angle influence.
+  float angle_from_hysteresis_ki;
   // Eddy current integral gain.
-  float eddy_resistance_ki;
+  float emf_ki;
+  // Integral gain the the emf speed observer.
+  float emf_speed_ki;
+  // Integral gain for the angle and angular speed estimated from EMF.
+  float angle_from_emf_ki;
+  // Threshold for the emf detection.
+  float emf_detected_threshold;
+  // Threshold for the EMF angle when we suspect we might have fixed onto the EMF signal.
+  float emf_angle_fix_threshold;
   // Motor constant integral gain.
   float motor_constant_ki;
   // Calibration statistics integral gain.
@@ -1055,37 +1047,33 @@ static inline void write_CalibrationParameters(uint8_t * buffer, CalibrationPara
   size_t offset = 0;
   write_float32(buffer + offset, value.current_variance);;
   offset += 4;
-  write_float32(buffer + offset, value.inductance_variance);;
-  offset += 4;
-  write_float32(buffer + offset, value.voltage_variance);;
-  offset += 4;
-  write_float32(buffer + offset, value.hysteresis_variance);;
-  offset += 4;
-  write_float32(buffer + offset, value.multiplier_stable_threshold);;
-  offset += 4;
-  write_float32(buffer + offset, value.multiplier_change);;
-  offset += 4;
-  write_float32(buffer + offset, value.multiplier_cap_decay);;
-  offset += 4;
-  write_float32(buffer + offset, value.excitation_threshold);;
-  offset += 4;
   write_float32(buffer + offset, value.current_offset_maximum);;
   offset += 4;
   write_float32(buffer + offset, value.zero_current_ki);;
   offset += 4;
-  write_float32(buffer + offset, value.resistance_ki);;
+  write_float32(buffer + offset, value.variance_ki);;
+  offset += 4;
+  write_float32(buffer + offset, value.ac_resistance_ki);;
   offset += 4;
   write_float32(buffer + offset, value.dc_resistance_ki);;
   offset += 4;
-  write_float32(buffer + offset, value.inductance_saliency_ki);;
+  write_float32(buffer + offset, value.saliency_ki);;
   offset += 4;
-  write_float32(buffer + offset, value.saliency_angle_ki);;
+  write_float32(buffer + offset, value.angle_from_saliency_ki);;
   offset += 4;
-  write_float32(buffer + offset, value.hysteresis_loss_ki);;
+  write_float32(buffer + offset, value.hysteresis_ki);;
   offset += 4;
-  write_float32(buffer + offset, value.hysteresis_angle_ki);;
+  write_float32(buffer + offset, value.angle_from_hysteresis_ki);;
   offset += 4;
-  write_float32(buffer + offset, value.eddy_resistance_ki);;
+  write_float32(buffer + offset, value.emf_ki);;
+  offset += 4;
+  write_float32(buffer + offset, value.emf_speed_ki);;
+  offset += 4;
+  write_float32(buffer + offset, value.angle_from_emf_ki);;
+  offset += 4;
+  write_float32(buffer + offset, value.emf_detected_threshold);;
+  offset += 4;
+  write_float32(buffer + offset, value.emf_angle_fix_threshold);;
   offset += 4;
   write_float32(buffer + offset, value.motor_constant_ki);;
   offset += 4;
@@ -1119,37 +1107,33 @@ static inline CalibrationParameters read_CalibrationParameters(uint8_t const* bu
   
   result.current_variance = read_float32(buffer + offset);
   offset += 4;
-  result.inductance_variance = read_float32(buffer + offset);
-  offset += 4;
-  result.voltage_variance = read_float32(buffer + offset);
-  offset += 4;
-  result.hysteresis_variance = read_float32(buffer + offset);
-  offset += 4;
-  result.multiplier_stable_threshold = read_float32(buffer + offset);
-  offset += 4;
-  result.multiplier_change = read_float32(buffer + offset);
-  offset += 4;
-  result.multiplier_cap_decay = read_float32(buffer + offset);
-  offset += 4;
-  result.excitation_threshold = read_float32(buffer + offset);
-  offset += 4;
   result.current_offset_maximum = read_float32(buffer + offset);
   offset += 4;
   result.zero_current_ki = read_float32(buffer + offset);
   offset += 4;
-  result.resistance_ki = read_float32(buffer + offset);
+  result.variance_ki = read_float32(buffer + offset);
+  offset += 4;
+  result.ac_resistance_ki = read_float32(buffer + offset);
   offset += 4;
   result.dc_resistance_ki = read_float32(buffer + offset);
   offset += 4;
-  result.inductance_saliency_ki = read_float32(buffer + offset);
+  result.saliency_ki = read_float32(buffer + offset);
   offset += 4;
-  result.saliency_angle_ki = read_float32(buffer + offset);
+  result.angle_from_saliency_ki = read_float32(buffer + offset);
   offset += 4;
-  result.hysteresis_loss_ki = read_float32(buffer + offset);
+  result.hysteresis_ki = read_float32(buffer + offset);
   offset += 4;
-  result.hysteresis_angle_ki = read_float32(buffer + offset);
+  result.angle_from_hysteresis_ki = read_float32(buffer + offset);
   offset += 4;
-  result.eddy_resistance_ki = read_float32(buffer + offset);
+  result.emf_ki = read_float32(buffer + offset);
+  offset += 4;
+  result.emf_speed_ki = read_float32(buffer + offset);
+  offset += 4;
+  result.angle_from_emf_ki = read_float32(buffer + offset);
+  offset += 4;
+  result.emf_detected_threshold = read_float32(buffer + offset);
+  offset += 4;
+  result.emf_angle_fix_threshold = read_float32(buffer + offset);
   offset += 4;
   result.motor_constant_ki = read_float32(buffer + offset);
   offset += 4;
@@ -1206,33 +1190,10 @@ struct ControlParameters {
   float resistive_power_ki;
   // Power draw long duration average observer gain.
   float power_draw_ki;
-  // Integral gain for the angle and angular speed estimated from EMF.
-  float angle_from_emf_ki;
-  // Integral gain for fast changing values in the tight control loop. It is the same
-  // gain for current, emf and voltage angle so they maintain consistent response with
-  // eachother.
-  float loop_fast_ki;
-  // Integral gain for slow changing values in the control loop. These are mostly the
-  // variances of the fast measurements.
-  float loop_slow_ki;
   // Integral gain for the hall angle adjustment (0 to ignore).
   float angle_from_hall_ki;
   // Lead angle integral gain for efficient driving.
   float lead_angle_control_ki;
-  // Integral gain for the influence of the saliency angle on the rotor_angle.
-  float angle_from_saliency_ki;
-  // Iron loss angle influence.
-  float angle_from_hysteresis_ki;
-  // Minimum detectable angular speed for EMF detection. This value also determines
-  // the maximum reliable angular speed variance. It also determines how fast we probe
-  // for EMF when HFI is disabled and we must rely on spinning the motor to generate a
-  // detectable EMF signal.
-  float emf_min_speed;
-  // When we detect incosistent EMF measurements (static EMF or high correlation with
-  // the drive voltage) we need to re-enable calibration in order to isolate differing
-  // resistance or inductance from the observed EMF measurements. We use a counter for
-  // each inconsistent reading and this threshold determines when we must act.
-  int32_t emf_uncertainty_threshold;
   // Torque control gain.
   float torque_control_ki;
   // Torque control feedforward gain.
@@ -1253,12 +1214,6 @@ struct ControlParameters {
   float seek_kp;
   // Seek derivative gain for the PID control.
   float seek_kd;
-  // EMF speed constant integral gain.
-  float emf_speed_constant_ki;
-  // Threshold for the EMF angle when we suspect we might have fixed onto the EMF signal.
-  float emf_angle_suspected_threshold;
-  // Threshold for the emf constant when we are confident that we have correctly identified the emf signal.
-  float emf_speed_constant_confirmed_threshold;
 };
 
 static inline void write_ControlParameters(uint8_t * buffer, ControlParameters const& value) {
@@ -1287,23 +1242,9 @@ static inline void write_ControlParameters(uint8_t * buffer, ControlParameters c
   offset += 4;
   write_float32(buffer + offset, value.power_draw_ki);;
   offset += 4;
-  write_float32(buffer + offset, value.angle_from_emf_ki);;
-  offset += 4;
-  write_float32(buffer + offset, value.loop_fast_ki);;
-  offset += 4;
-  write_float32(buffer + offset, value.loop_slow_ki);;
-  offset += 4;
   write_float32(buffer + offset, value.angle_from_hall_ki);;
   offset += 4;
   write_float32(buffer + offset, value.lead_angle_control_ki);;
-  offset += 4;
-  write_float32(buffer + offset, value.angle_from_saliency_ki);;
-  offset += 4;
-  write_float32(buffer + offset, value.angle_from_hysteresis_ki);;
-  offset += 4;
-  write_float32(buffer + offset, value.emf_min_speed);;
-  offset += 4;
-  write_int32(buffer + offset, value.emf_uncertainty_threshold);;
   offset += 4;
   write_float32(buffer + offset, value.torque_control_ki);;
   offset += 4;
@@ -1324,12 +1265,6 @@ static inline void write_ControlParameters(uint8_t * buffer, ControlParameters c
   write_float32(buffer + offset, value.seek_kp);;
   offset += 4;
   write_float32(buffer + offset, value.seek_kd);;
-  offset += 4;
-  write_float32(buffer + offset, value.emf_speed_constant_ki);;
-  offset += 4;
-  write_float32(buffer + offset, value.emf_angle_suspected_threshold);;
-  offset += 4;
-  write_float32(buffer + offset, value.emf_speed_constant_confirmed_threshold);;
   offset += 4;
 }
 static inline ControlParameters read_ControlParameters(uint8_t const* buffer) {
@@ -1361,23 +1296,9 @@ static inline ControlParameters read_ControlParameters(uint8_t const* buffer) {
   offset += 4;
   result.power_draw_ki = read_float32(buffer + offset);
   offset += 4;
-  result.angle_from_emf_ki = read_float32(buffer + offset);
-  offset += 4;
-  result.loop_fast_ki = read_float32(buffer + offset);
-  offset += 4;
-  result.loop_slow_ki = read_float32(buffer + offset);
-  offset += 4;
   result.angle_from_hall_ki = read_float32(buffer + offset);
   offset += 4;
   result.lead_angle_control_ki = read_float32(buffer + offset);
-  offset += 4;
-  result.angle_from_saliency_ki = read_float32(buffer + offset);
-  offset += 4;
-  result.angle_from_hysteresis_ki = read_float32(buffer + offset);
-  offset += 4;
-  result.emf_min_speed = read_float32(buffer + offset);
-  offset += 4;
-  result.emf_uncertainty_threshold = read_int32(buffer + offset);
   offset += 4;
   result.torque_control_ki = read_float32(buffer + offset);
   offset += 4;
@@ -1398,12 +1319,6 @@ static inline ControlParameters read_ControlParameters(uint8_t const* buffer) {
   result.seek_kp = read_float32(buffer + offset);
   offset += 4;
   result.seek_kd = read_float32(buffer + offset);
-  offset += 4;
-  result.emf_speed_constant_ki = read_float32(buffer + offset);
-  offset += 4;
-  result.emf_angle_suspected_threshold = read_float32(buffer + offset);
-  offset += 4;
-  result.emf_speed_constant_confirmed_threshold = read_float32(buffer + offset);
   offset += 4;
   return result;
 }
@@ -1469,8 +1384,8 @@ constexpr size_t message_size(MessageCode code) {
     case MessageCode::NULL_MESSAGE_CODE: return 2;
     case MessageCode::GET_VERSION: return 2;
     case MessageCode::VERSION: return 66;
-    case MessageCode::READOUT: return 134;
-    case MessageCode::INFO: return 18;
+    case MessageCode::READOUT: return 138;
+    case MessageCode::INFO: return 14;
     case MessageCode::STREAM_READOUTS: return 6;
     case MessageCode::GET_READOUTS_SNAPSHOT: return 6;
     case MessageCode::GET_INFO: return 2;
@@ -1485,12 +1400,12 @@ constexpr size_t message_size(MessageCode code) {
     case MessageCode::SET_CALIBRATION: return 58;
     case MessageCode::RESET_CALIBRATION: return 2;
     case MessageCode::CALIBRATION_INSTANCE: return 82;
-    case MessageCode::CALIBRATION_PARAMETERS: return 110;
-    case MessageCode::SET_CALIBRATION_PARAMETERS: return 110;
+    case MessageCode::CALIBRATION_PARAMETERS: return 102;
+    case MessageCode::SET_CALIBRATION_PARAMETERS: return 102;
     case MessageCode::GET_CALIBRATION_PARAMETERS: return 2;
     case MessageCode::RESET_CALIBRATION_PARAMETERS: return 2;
-    case MessageCode::CONTROL_PARAMETERS: return 134;
-    case MessageCode::SET_CONTROL_PARAMETERS: return 134;
+    case MessageCode::CONTROL_PARAMETERS: return 94;
+    case MessageCode::SET_CONTROL_PARAMETERS: return 94;
     case MessageCode::GET_CONTROL_PARAMETERS: return 2;
     case MessageCode::RESET_CONTROL_PARAMETERS: return 2;
     case MessageCode::SAVE_SETTINGS_TO_FLASH: return 2;
@@ -1522,15 +1437,15 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::READOUT: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::READOUT));
-      if (max_size < 2 + 132) return 0;
+      if (max_size < 2 + 136) return 0;
       write_Readout(buffer + 2, std::get<Readout>(message.message_data));
-      return 134;
+      return 138;
     }
     case MessageCode::INFO: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::INFO));
-      if (max_size < 2 + 16) return 0;
+      if (max_size < 2 + 12) return 0;
       write_Info(buffer + 2, std::get<Info>(message.message_data));
-      return 18;
+      return 14;
     }
     case MessageCode::STREAM_READOUTS: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::STREAM_READOUTS));
@@ -1608,15 +1523,15 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::CALIBRATION_PARAMETERS: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::CALIBRATION_PARAMETERS));
-      if (max_size < 2 + 108) return 0;
+      if (max_size < 2 + 100) return 0;
       write_CalibrationParameters(buffer + 2, std::get<CalibrationParameters>(message.message_data));
-      return 110;
+      return 102;
     }
     case MessageCode::SET_CALIBRATION_PARAMETERS: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::SET_CALIBRATION_PARAMETERS));
-      if (max_size < 2 + 108) return 0;
+      if (max_size < 2 + 100) return 0;
       write_CalibrationParameters(buffer + 2, std::get<CalibrationParameters>(message.message_data));
-      return 110;
+      return 102;
     }
     case MessageCode::GET_CALIBRATION_PARAMETERS: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::GET_CALIBRATION_PARAMETERS));
@@ -1628,15 +1543,15 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::CONTROL_PARAMETERS: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::CONTROL_PARAMETERS));
-      if (max_size < 2 + 132) return 0;
+      if (max_size < 2 + 92) return 0;
       write_ControlParameters(buffer + 2, std::get<ControlParameters>(message.message_data));
-      return 134;
+      return 94;
     }
     case MessageCode::SET_CONTROL_PARAMETERS: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::SET_CONTROL_PARAMETERS));
-      if (max_size < 2 + 132) return 0;
+      if (max_size < 2 + 92) return 0;
       write_ControlParameters(buffer + 2, std::get<ControlParameters>(message.message_data));
-      return 134;
+      return 94;
     }
     case MessageCode::GET_CONTROL_PARAMETERS: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::GET_CONTROL_PARAMETERS));
@@ -1696,12 +1611,12 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::READOUT: {
-      if (size != 2 + 132) return false;
+      if (size != 2 + 136) return false;
       message.message_data = read_Readout(buffer + 2);
       return true;
     }
     case MessageCode::INFO: {
-      if (size != 2 + 16) return false;
+      if (size != 2 + 12) return false;
       message.message_data = read_Info(buffer + 2);
       return true;
     }
@@ -1776,12 +1691,12 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::CALIBRATION_PARAMETERS: {
-      if (size != 2 + 108) return false;
+      if (size != 2 + 100) return false;
       message.message_data = read_CalibrationParameters(buffer + 2);
       return true;
     }
     case MessageCode::SET_CALIBRATION_PARAMETERS: {
-      if (size != 2 + 108) return false;
+      if (size != 2 + 100) return false;
       message.message_data = read_CalibrationParameters(buffer + 2);
       return true;
     }
@@ -1796,12 +1711,12 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::CONTROL_PARAMETERS: {
-      if (size != 2 + 132) return false;
+      if (size != 2 + 92) return false;
       message.message_data = read_ControlParameters(buffer + 2);
       return true;
     }
     case MessageCode::SET_CONTROL_PARAMETERS: {
-      if (size != 2 + 132) return false;
+      if (size != 2 + 92) return false;
       message.message_data = read_ControlParameters(buffer + 2);
       return true;
     }

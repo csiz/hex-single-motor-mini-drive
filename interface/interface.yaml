@@ -152,22 +152,6 @@ definitions:
     type: uint32
     const: 6
 
-  CURRENT_UNITS_PER_AMP:
-    doc: |
-      Scaling factor for the current units; although values are in float32 there are internal sections of code
-      that use Q1.31 integer math so we must be able to convert between the float32 and Q1.31 representations
-      without losing too much precision.
-    type: float32
-    const: 100000000.0
-
-  VOLTAGE_UNITS_PER_VOLT:
-    doc: |
-      Scaling factor for the voltage units; although values are in float32 there are internal sections of code
-      that use Q1.31 integer math so we must be able to convert between the float32 and Q1.31 representations
-      without losing too much precision.
-    type: float32
-    const: 100000000.0
-
   CLOCK_FREQUENCY:
     doc: |
       Clock frequency of the microcontroller. We need this value to compute the time unit for the driver.
@@ -246,8 +230,10 @@ definitions:
           so if this is quite noisy then the phases will also be noisy. We must track it!
       vcc_voltage:
         type: float32
-        doc: Instantaneous VCC voltage readout (ADC value); from resistance divider.
-      
+        doc: Instantaneous VCC voltage readout; from resistance divider.
+      temperature:
+        type: float32
+        doc: Averaged temperature reading from the internal temperature sensor.
       rotations:
         type: int32
         doc: Integrated number of EMF deduced rotor angle rotations since startup.
@@ -400,11 +386,6 @@ definitions:
       average_buffer_fill_rate:
         type: float32
         doc: Average size of the readout batch processed per main loop iteration.
-
-      temperature:
-        type: float32
-        doc: Temperature readout from the internal temperature sensor.
-
 
   Calibration:
     doc: Final calibration values used during live control of the motor.
@@ -634,30 +615,8 @@ definitions:
     struct:
       current_variance:
         type: float32
-        doc: The measurement noise for the resistance current sensing, values under this threshold are likely 0.
-      inductance_variance:
-        type: float32
-        doc: We want our measurement error to be above this noise variance to count as a signal.
-      voltage_variance:
-        type: float32
-        doc: Expected baseline variance of our voltage measurements.
-      hysteresis_variance:
-        type: float32
-        doc: Minimum square of the inductance excitation to consider it significant.
+        doc: The expected baseline measurement noise for the current readings.
 
-      multiplier_stable_threshold:
-        type: float32
-        doc: Threshold for stable multiplier.
-      multiplier_change:
-        type: float32
-        doc: Change rate for the multiplier.
-      multiplier_cap_decay:
-        type: float32
-        doc: Decay rate for the multiplier cap.
-      excitation_threshold:
-        type: float32
-        doc: Threshold for excitation.
-      
       current_offset_maximum:
         type: float32
         doc: Maximum allowable current offset to adjust the current sensing bias from 0.
@@ -666,33 +625,54 @@ definitions:
         type: float32
         doc: Integral gain for the zero current adjustment.
  
-      resistance_ki:
+      variance_ki:
         type: float32
-        doc: Integral gain for the phase resistance and inductance observer.
+        doc: |
+          Integral gain for the residual variance.
+
+      ac_resistance_ki:
+        type: float32
+        doc: Integral gain for the AC resistance and inductance observer.
 
       dc_resistance_ki:
         type: float32
-        doc: Integral gain for the dc resistance observer.
+        doc: Integral gain for the DC resistance observer.
 
-      inductance_saliency_ki:
+      saliency_ki:
         type: float32
         doc: Integral gain for the inductance saliency observer.
 
-      saliency_angle_ki:
+      angle_from_saliency_ki:
         type: float32
-        doc: Integral gain for the saliency angle observer.
-      
-      hysteresis_loss_ki:
+        doc: Integral gain for the influence of the saliency angle on the rotor_angle.
+
+      hysteresis_ki:
         type: float32
         doc: Iron loss factor integral gain.
-        
-      hysteresis_angle_ki:
+      
+      angle_from_hysteresis_ki:
         type: float32
-        doc: Iron loss angle integral gain.
+        doc: Iron loss angle influence.
 
-      eddy_resistance_ki:
+      emf_ki:
         type: float32
         doc: Eddy current integral gain.
+        
+      emf_speed_ki:
+        type: float32
+        doc: Integral gain the the emf speed observer.
+
+      angle_from_emf_ki:
+        type: float32
+        doc: Integral gain for the angle and angular speed estimated from EMF.
+
+      emf_detected_threshold:
+        type: float32
+        doc: Threshold for the emf detection.
+      
+      emf_angle_fix_threshold:
+        type: float32
+        doc: Threshold for the EMF angle when we suspect we might have fixed onto the EMF signal.
 
       motor_constant_ki:
         type: float32
@@ -806,23 +786,6 @@ definitions:
         type: float32
         doc: Power draw long duration average observer gain.
 
-      angle_from_emf_ki:
-        type: float32
-        doc: Integral gain for the angle and angular speed estimated from EMF.
-
-      loop_fast_ki:
-        type: float32
-        doc: |
-          Integral gain for fast changing values in the tight control loop. It is the same
-          gain for current, emf and voltage angle so they maintain consistent response with
-          eachother.
-
-      loop_slow_ki:
-        type: float32
-        doc: |
-          Integral gain for slow changing values in the control loop. These are mostly the
-          variances of the fast measurements.
-
       angle_from_hall_ki:
         type: float32
         doc: Integral gain for the hall angle adjustment (0 to ignore).
@@ -831,29 +794,6 @@ definitions:
         type: float32
         doc: Lead angle integral gain for efficient driving.
 
-      angle_from_saliency_ki:
-        type: float32
-        doc: Integral gain for the influence of the saliency angle on the rotor_angle.
-
-      angle_from_hysteresis_ki:
-        type: float32
-        doc: Iron loss angle influence.
-
-      emf_min_speed:
-        type: float32
-        doc: | 
-          Minimum detectable angular speed for EMF detection. This value also determines
-          the maximum reliable angular speed variance. It also determines how fast we probe
-          for EMF when HFI is disabled and we must rely on spinning the motor to generate a
-          detectable EMF signal.
-
-      emf_uncertainty_threshold:
-        type: int32
-        doc: |
-          When we detect incosistent EMF measurements (static EMF or high correlation with
-          the drive voltage) we need to re-enable calibration in order to isolate differing
-          resistance or inductance from the observed EMF measurements. We use a counter for
-          each inconsistent reading and this threshold determines when we must act.
 
       torque_control_ki:
         type: float32
@@ -894,17 +834,3 @@ definitions:
       seek_kd:
         type: float32
         doc: Seek derivative gain for the PID control.
-
-      emf_speed_constant_ki:
-        type: float32
-        doc: EMF speed constant integral gain.
-
-      emf_angle_suspected_threshold:
-        type: float32
-        doc: Threshold for the EMF angle when we suspect we might have fixed onto the EMF signal.
-
-      emf_speed_constant_confirmed_threshold:
-        type: float32
-        doc: Threshold for the emf constant when we are confident that we have correctly identified the emf signal.
-             
-      

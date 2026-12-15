@@ -571,7 +571,6 @@ static inline void runtime_info_update(uint32_t milliseconds_time){
       ((readout_number_base + last_readout_number - timing_readout_number) % readout_number_base) / seconds,
       0.1f
     );
-    info.temperature = get_temperature();
 
     timing_loop_number = main_loop_number;
     timing_readout_number = last_readout_number;
