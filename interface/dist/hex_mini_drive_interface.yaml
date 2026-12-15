@@ -261,12 +261,12 @@ definitions:
         type: float32
         doc: Best estimate for the rotor magnetic angular speed.
 
-      current_magnitude:
+      x_current:
         type: float32
-        doc: Instantaneous magnitude of the current vector.
-      current_angle:
-        type: int32
-        doc: Instantaneous angle of the current vector.
+        doc: Current on the x axis.
+      y_current:
+        type: float32
+        doc: Current on the y axis.
       zero_current:
         type: float32
         doc: The current common mode in the DQ0 transform.

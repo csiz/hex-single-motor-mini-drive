@@ -57,7 +57,7 @@ static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout
 
   // Stop calibration updates when we are undervoltage or overcurrent, we won't get accurate readings.
   const bool undervoltage = readout.vcc_voltage < control_parameters.vcc_undervoltage;
-  const float square_current = square(readout.current_magnitude);
+  const float square_current = square(readout.x_current) + square(readout.y_current);
   const bool overcurrent = square_current > max_drive_current_square;
 
   // Abort the calibration instance if we triggered the stop conditions.

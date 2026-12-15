@@ -13,7 +13,7 @@
 #include <stm32g4xx_ll_adc.h>
 #include <stm32g4xx_ll_tim.h>
 #include <stm32g4xx_ll_gpio.h>
-#include <stm32g4xx_ll_cordic.h>
+
 
 // Interrupt loop
 // ==============
@@ -47,19 +47,32 @@ size_t drive_states_queued = 0;
 // Critical functions!! 23KHz PWM cycle
 // ====================================
 
-// Helper functions
-// ----------------
-
-static inline void set_cordic(int32_t const x, int32_t const y){
-    LL_CORDIC_WriteData(CORDIC, std::bit_cast<uint32_t>(x));
-    LL_CORDIC_WriteData(CORDIC, std::bit_cast<uint32_t>(y));
+static inline std::tuple<float, int32_t> normalize_vector(const float magnitude, const int32_t angle){
+    const bool is_neg = (std::bit_cast<std::uint32_t>(magnitude) >> 31) != 0U;
+    return {
+        is_neg ? 0.0f : magnitude,
+        angle + (is_neg ? half_circle : 0)
+    };
 }
 
-static inline std::pair<int32_t, int32_t> get_cordic(){
-    return {
-        std::bit_cast<int32_t>(LL_CORDIC_ReadData(CORDIC)),
-        std::bit_cast<int32_t>(LL_CORDIC_ReadData(CORDIC))
-    };
+static inline std::tuple<float, int32_t> vector_gradient_descent(
+    const float magnitude,
+    const int32_t angle,
+    const float residual_x, 
+    const float residual_y,
+    const float cos,
+    const float sin,
+    const float angle_scaling,
+    const float learning_rate,
+    const bool enable_tracking
+){
+    const float magnitude_gradient = -(residual_x * cos + residual_y * sin);
+    const float neg_angle_gradient = (residual_x * -sin + residual_y * cos) * angle_scaling;
+    return normalize_vector(
+        // Zero out the vector slowly when tracking is off.
+        magnitude - learning_rate * (enable_tracking ? magnitude_gradient : magnitude), 
+        angle + static_cast<int32_t>(learning_rate * neg_angle_gradient)
+    );
 }
 
 // ADC readings and calculation loop
@@ -110,6 +123,12 @@ void ADC1_2_IRQHandler(void){
 
     // Average out the VCC voltage; it should be relatively stable so we average to reduce our error.
     readout.vcc_voltage = ewma(readout.vcc_voltage, adc_readings.vcc_readout * voltage_conversion, 0.25f);
+
+    // Average the temperature readings since we are sampling quicker than the manufacturer indicates.
+    // We can't extend the sampling time longer than it is set at the moment (about half the recommendation),
+    // so we have to massage the readings for noise. Temperature varies slowly anyway.
+    temperature_reading = ewma(temperature_reading, adc_readings.temp_readout, 0.125f);
+
 
     // Calculate calibrated currents.
     // 
@@ -171,33 +190,13 @@ void ADC1_2_IRQHandler(void){
     // the north pole of the rotor.
 
     // Transform the measured currents into the DQ0 frame at the fixed angle 0.
-    auto const [x_current, y_current] = dq0_transform(currents);
+    std::tie(readout.x_current, readout.y_current) = dq0_transform(currents);
     
-    // Invoke the CORDIC engine to compute atan2 and magnitude using the phase function.
-    set_cordic(x_current, y_current);
-
-    // Intermingle other calculations while the cordic calculates.
-
     // Get the common mode current. It should be 0 in theory, but of course it is not in practice...
     readout.zero_current = (std::get<0>(currents) + std::get<1>(currents) + std::get<2>(currents)) * one_third;
-
-    // Calculate the angle at which the current is running on the motor coils, averaged the same way as we do for emf.
-    std::tie(readout.current_angle, readout.current_magnitude) = get_cordic();
-
-    const float square_current = square(x_current) + square(y_current);
+    const float square_current = square(readout.x_current) + square(readout.y_current);
+    
     const bool current_detected = square_current > calibration_parameters.current_variance;
-
-    // TODO: gotta re-write the angle finding with good ol' gradient descent because the cordic precision is too low...
-    // gradient will look like 
-    // const float sensitivity = square_current + calibration_parameters.current_variance;
-    // const float scaling = 1.0f / sensitivity;
-    // const float angle_scaling = radians_to_angle_units * sensitivity;
-    // // Saliency angle update.
-    // const float fast_angle_gradient = (
-    //     x_residual * -fast_y_current +
-    //     y_residual * fast_x_current
-    // ) * angle_scaling;
-    // readout.fast_current_angle -= static_cast<int32_t>(fast_angle_gradient * calibration_parameters.resistance_ki);
 
 
     // Rotating frame observers
@@ -226,7 +225,12 @@ void ADC1_2_IRQHandler(void){
 
     const bool fast_is_active = readout.fast_pwm != 0;
     const bool slow_is_active = readout.slow_pwm != 0;
-    const bool emf_tracking = false;
+    // TODO: we need to condition tracking around slow_speed +- dc_resistance_ki * radians_to_angle_units
+    // and also around fast_speed +- resistance_ki * radians_to_angle_units
+    const bool emf_tracking = true;
+
+    // We will compute angle gradients using the gradients in current units x radians, so we scale by current magnitude.
+    const float angle_scaling = radians_to_angle_units / std::sqrt(square_current + calibration_parameters.current_variance);
 
     const int32_t predicted_emf_current_angle = readout.emf_current_angle + static_cast<int32_t>(readout.emf_speed);
     
@@ -274,7 +278,7 @@ void ADC1_2_IRQHandler(void){
     const float emf_y_current = sin_emf * readout.emf_current_magnitude;
 
     const float x_residual = (
-        x_current -
+        readout.x_current -
         slow_x_current -
         fast_x_current -
         n1fast_x_current -
@@ -283,20 +287,13 @@ void ADC1_2_IRQHandler(void){
         emf_x_current
     );
     const float y_residual = (
-        y_current -
+        readout.y_current -
         slow_y_current -
         fast_y_current -
         n1fast_y_current -
         p2fast_y_current -
         p3fast_y_current -
         emf_y_current
-    );
-
-    
-    // Send the emf values to the CORDIC asap.
-    set_cordic(
-        ewma(emf_x_current, emf_tracking * (emf_x_current + x_residual), control_parameters.loop_slow_ki),
-        ewma(emf_y_current, emf_tracking * (emf_y_current + y_residual), control_parameters.loop_slow_ki)
     );
 
     // Use the worst of the instantaneous variance or the filtered variance to track the worst case variance.
@@ -306,16 +303,17 @@ void ADC1_2_IRQHandler(void){
         control_parameters.loop_fast_ki
     );
 
-    // More unrelated calculations intermingled.
-
-    // Average the temperature readings since we are sampling quicker than the manufacturer indicates.
-    // We can't extend the sampling time longer than it is set at the moment (about half the recommendation),
-    // so we have to massage the readings for noise. Temperature varies slowly anyway.
-    temperature_reading = ewma(temperature_reading, adc_readings.temp_readout, 0.125f);
-
-
-    // Get the angle measured from EMF relative to the predicted rotor angle.
-    std::tie(readout.emf_current_angle, readout.emf_current_magnitude) = get_cordic();
+    std::tie(readout.emf_current_magnitude, readout.emf_current_angle) = vector_gradient_descent(
+        readout.emf_current_magnitude,
+        predicted_emf_current_angle,
+        x_residual,
+        y_residual,
+        cos_emf,
+        sin_emf,
+        angle_scaling,
+        control_parameters.loop_slow_ki,
+        emf_tracking
+    );
 
     // Check if the EMF angle is relatively stable. This is a proxy for detecting emf because at 0 speed, 0 emf, and
     // random noise readings for the u, v, w phases we should detect a random emf voltage of very low magnitude. Which
@@ -328,12 +326,12 @@ void ADC1_2_IRQHandler(void){
     readout.emf_angle_variance = ewma(
         readout.emf_angle_variance,
         square(emf_detected ? emf_angle_error : quarter_circle),
-        control_parameters.loop_fast_ki
+        control_parameters.loop_slow_ki
     );
     
     // We are computing the angle variance after averaging out the x and y components, so the angle error is proportionally smaller too.
     // Compensate by the square of the adjustment factor to get a scaled variance threshold.
-    const float angle_variance_threshold = square(control_parameters.loop_fast_ki) * control_parameters.emf_angle_suspected_threshold;
+    const float angle_variance_threshold = square(control_parameters.loop_slow_ki) * control_parameters.emf_angle_suspected_threshold;
     
     const bool emf_angle_fix = readout.emf_angle_variance < angle_variance_threshold;
 
@@ -346,48 +344,65 @@ void ADC1_2_IRQHandler(void){
     // Declare that we have an EMF fix if our speed is greater than the measurment error.
     const bool emf_fix = square(readout.emf_speed) > readout.emf_angle_variance;
     
-    set_cordic(
-        ewma(slow_x_current, slow_is_active * (x_residual + slow_x_current), calibration_parameters.dc_resistance_ki),
-        ewma(slow_y_current, slow_is_active * (y_residual + slow_y_current), calibration_parameters.dc_resistance_ki)
+    std::tie(readout.slow_current_magnitude, readout.slow_current_angle) = vector_gradient_descent(
+        readout.slow_current_magnitude,
+        readout.slow_current_angle,
+        x_residual,
+        y_residual,
+        slow_cos,
+        slow_sin,
+        angle_scaling,
+        calibration_parameters.dc_resistance_ki,
+        slow_is_active
     );
 
-    const auto [new_slow_angle, new_slow_magnitude] = get_cordic();
-    readout.slow_current_angle += new_slow_angle - absolute_slow_angle;
-    readout.slow_current_magnitude = new_slow_magnitude;
-
-    set_cordic(
-        ewma(fast_x_current, fast_is_active * (x_residual + fast_x_current), calibration_parameters.resistance_ki),
-        ewma(fast_y_current, fast_is_active * (y_residual + fast_y_current), calibration_parameters.resistance_ki)
+    std::tie(readout.fast_current_magnitude, readout.fast_current_angle) = vector_gradient_descent(
+        readout.fast_current_magnitude,
+        readout.fast_current_angle,
+        x_residual,
+        y_residual,
+        fast_cos,
+        fast_sin,
+        angle_scaling,
+        calibration_parameters.resistance_ki,
+        fast_is_active
     );
 
-    const auto [new_fast_angle, new_fast_magnitude] = get_cordic();
-    readout.fast_current_angle += new_fast_angle - absolute_fast_angle;
-    readout.fast_current_magnitude = new_fast_magnitude;
-
-    set_cordic(
-        ewma(n1fast_x_current, fast_is_active * (x_residual + n1fast_x_current), calibration_parameters.inductance_saliency_ki),
-        ewma(n1fast_y_current, fast_is_active * (y_residual + n1fast_y_current), calibration_parameters.inductance_saliency_ki)
+    std::tie(readout.n1fast_current_magnitude, readout.n1fast_current_angle) = vector_gradient_descent(
+        readout.n1fast_current_magnitude,
+        readout.n1fast_current_angle,
+        x_residual,
+        y_residual,
+        n1fast_cos,
+        n1fast_sin,
+        angle_scaling,
+        calibration_parameters.inductance_saliency_ki,
+        fast_is_active
     );
-    
-    const auto [new_n1fast_angle, new_n1fast_magnitude] = get_cordic();
-    readout.n1fast_current_angle += new_n1fast_angle - absolute_n1fast_angle;
-    readout.n1fast_current_magnitude = new_n1fast_magnitude;
 
-    set_cordic(
-        ewma(p2fast_x_current, 0 * (x_residual + p2fast_x_current), calibration_parameters.hysteresis_loss_ki),
-        ewma(p2fast_y_current, 0 * (y_residual + p2fast_y_current), calibration_parameters.hysteresis_loss_ki)
+    std::tie(readout.p2fast_current_magnitude, readout.p2fast_current_angle) = vector_gradient_descent(
+        readout.p2fast_current_magnitude,
+        readout.p2fast_current_angle,
+        x_residual,
+        y_residual,
+        p2fast_cos,
+        p2fast_sin,
+        angle_scaling,
+        calibration_parameters.hysteresis_loss_ki,
+        fast_is_active
     );
-    const auto [new_p2fast_angle, new_p2fast_magnitude] = get_cordic();
-    readout.p2fast_current_angle += new_p2fast_angle - absolute_p2fast_angle;
-    readout.p2fast_current_magnitude = new_p2fast_magnitude;
 
-    set_cordic(
-        ewma(p3fast_x_current, 0 * (x_residual + p3fast_x_current), calibration_parameters.hysteresis_loss_ki),
-        ewma(p3fast_y_current, 0 * (y_residual + p3fast_y_current), calibration_parameters.hysteresis_loss_ki)
+    std::tie(readout.p3fast_current_magnitude, readout.p3fast_current_angle) = vector_gradient_descent(
+        readout.p3fast_current_magnitude,
+        readout.p3fast_current_angle,
+        x_residual,
+        y_residual,
+        p3fast_cos,
+        p3fast_sin,
+        angle_scaling,
+        calibration_parameters.hysteresis_loss_ki,
+        fast_is_active
     );
-    const auto [new_p3fast_angle, new_p3fast_magnitude] = get_cordic();
-    readout.p3fast_current_angle += new_p3fast_angle - absolute_p3fast_angle;
-    readout.p3fast_current_magnitude = new_p3fast_magnitude;
 
     // Angle update
     // ------------

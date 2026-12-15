@@ -20,6 +20,7 @@
 #include <stm32g4xx_ll_cordic.h>
 
 
+
 // Last known motor values
 // -----------------------
 
@@ -143,6 +144,20 @@ static inline void control_mode_calibrate_static(hex_mini_drive::Calibration con
   control_mode = ControlMode::CALIBRATE;
 }
 
+// Helper functions
+// ----------------
+
+static inline void set_cordic(int32_t const x, int32_t const y){
+    LL_CORDIC_WriteData(CORDIC, std::bit_cast<uint32_t>(x));
+    LL_CORDIC_WriteData(CORDIC, std::bit_cast<uint32_t>(y));
+}
+
+static inline std::pair<int32_t, int32_t> get_cordic(){
+    return {
+        std::bit_cast<int32_t>(LL_CORDIC_ReadData(CORDIC)),
+        std::bit_cast<int32_t>(LL_CORDIC_ReadData(CORDIC))
+    };
+}
 
 // Initialization
 // --------------
@@ -477,7 +492,7 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
       // Only track the zero offset while there is no noticeable current being measured.
       if (not emf_detected) {
         const auto currents = abc_transform(
-          {readout.current_magnitude * get_cos(readout.current_angle), readout.current_magnitude * get_sin(readout.current_angle)}, 
+          {readout.x_current, readout.y_current}, 
           readout.zero_current
         );
 

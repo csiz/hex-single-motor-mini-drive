@@ -82,9 +82,8 @@ export function parse_readout(bare_readout, previous_readout) {
   const slow_pwm = bare_readout.slow_pwm;
   const slow_speed = speed_units_to_rotations_per_millisecond(bare_readout.slow_speed);
 
-  const current_magnitude = bare_readout.current_magnitude / CURRENT_UNITS_PER_AMP;
-  const current_angle = angle_units_to_radians(bare_readout.current_angle);
-  const current_angle_offset = normalize_radians(current_angle - predicted_angle);
+  const x_current = bare_readout.x_current / CURRENT_UNITS_PER_AMP;
+  const y_current = bare_readout.y_current / CURRENT_UNITS_PER_AMP;
 
   const slow_current_magnitude = bare_readout.slow_current_magnitude / CURRENT_UNITS_PER_AMP;
   const slow_current_angle = angle_units_to_radians(bare_readout.slow_current_angle);
@@ -109,9 +108,9 @@ export function parse_readout(bare_readout, previous_readout) {
 
   // Additional computations
   // -----------------------
-
-  const x_current = current_magnitude * Math.cos(current_angle);
-  const y_current = current_magnitude * Math.sin(current_angle);
+  const current_magnitude = Math.sqrt(square(x_current) + square(y_current));
+  const current_angle = Math.atan2(y_current, x_current);
+  const current_angle_offset = normalize_radians(current_angle - predicted_angle);
 
   const [u_current, v_current, w_current] = abc_transform(x_current, y_current, 0);
 

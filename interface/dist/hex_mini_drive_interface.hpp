@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.251.0";
+constexpr char const* VERSION_STRING = "0.254.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -212,10 +212,10 @@ struct Readout {
   int32_t predicted_angle;
   // Best estimate for the rotor magnetic angular speed.
   float rotor_speed;
-  // Instantaneous magnitude of the current vector.
-  float current_magnitude;
-  // Instantaneous angle of the current vector.
-  int32_t current_angle;
+  // Current on the x axis.
+  float x_current;
+  // Current on the y axis.
+  float y_current;
   // The current common mode in the DQ0 transform.
   float zero_current;
   // Whether drive voltage was excited.
@@ -312,9 +312,9 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 4;
   write_float32(buffer + offset, value.rotor_speed);;
   offset += 4;
-  write_float32(buffer + offset, value.current_magnitude);;
+  write_float32(buffer + offset, value.x_current);;
   offset += 4;
-  write_int32(buffer + offset, value.current_angle);;
+  write_float32(buffer + offset, value.y_current);;
   offset += 4;
   write_float32(buffer + offset, value.zero_current);;
   offset += 4;
@@ -398,9 +398,9 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   offset += 4;
   result.rotor_speed = read_float32(buffer + offset);
   offset += 4;
-  result.current_magnitude = read_float32(buffer + offset);
+  result.x_current = read_float32(buffer + offset);
   offset += 4;
-  result.current_angle = read_int32(buffer + offset);
+  result.y_current = read_float32(buffer + offset);
   offset += 4;
   result.zero_current = read_float32(buffer + offset);
   offset += 4;
