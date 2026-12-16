@@ -371,11 +371,6 @@ constexpr float voltage_output_stdev_inverse = 1.0f / voltage_output_stdev;
 
 constexpr float voltage_error_to_angle_units_scaling = radians_to_angle_units * voltage_output_stdev_inverse;
 
-// We also need the squares.
-constexpr float default_current_variance = square(current_measurement_stdev);
-constexpr float default_inductance_variance = square(inductance_measurement_stdev);
-constexpr float default_voltage_variance = square(voltage_output_stdev);
-constexpr float default_hysteresis_variance = square(hysteresis_stdev);
 
 // Driver state
 // ------------
@@ -425,7 +420,7 @@ const hex_mini_drive::Calibration default_calibration = {
 };
 
 const hex_mini_drive::CalibrationParameters default_calibration_parameters = {
-    .current_variance = default_current_variance,
+    .current_stdev = current_measurement_stdev,
     .current_offset_maximum = 16 * adc_to_current_units,
     .zero_current_ki = std::pow(2, -16),
     .variance_ki = std::pow(2, -4),
@@ -442,7 +437,7 @@ const hex_mini_drive::CalibrationParameters default_calibration_parameters = {
     .emf_angle_fix_threshold = square(quarter_circle / 3),
     .motor_constant_ki = std::pow(2, -10),
     .stats_ki = std::pow(2, -8),
-    .instance_duration = max_duration / 4,
+    .instance_duration = std::pow(2, 8 + 2), // time for hysteresis to settle to 95% of what it can reach
     .remember_intermediate = true,
     .advance_when_stable = true,
     .target_pwm_base = 64.f,

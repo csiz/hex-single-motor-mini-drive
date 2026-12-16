@@ -42,14 +42,14 @@ Motor Commands
 <div>${stop_buttons}</div>
 <div>
   <span>${simple_drive_buttons}</span>
-  <span>${test_buttons}</span>
   <span>${command_duration_slider}</span>
   <span>${command_fast_pwm_slider}</span>
+  <span>${command_slow_pwm_slider}</span>
   <span>${command_fast_speed_slider}</span>
-  <span>${command_torque_current_slider}</span>
-  <span>${command_closed_speed_slider}</span>
 </div>
 <div>
+  <span>${command_torque_current_slider}</span>
+  <span>${command_closed_speed_slider}</span>
   <span>${seek_drive_buttons}</span>
   <span>${quickselect_angle_buttons}</span>
   <span>${command_angle_slider}</span>
@@ -314,8 +314,10 @@ d3.select(connect_buttons).selectAll("button").style("height", "3em");
 // The following variables are pairs of input html elements and their corresponding input value observers.
 
 // Slider to choose the command specific PWM setting.
-const command_fast_pwm_slider = inputs_wide_range([0, PWM_BASE], {value: PWM_BASE * 0.03, step: 1, label: "Command value:"});
+const command_fast_pwm_slider = inputs_wide_range([0, PWM_BASE], {value: PWM_BASE * 0.01, step: 1, label: "Fast pwm:"});
 const command_fast_pwm = transformed_input_value(command_fast_pwm_slider, (value) => Math.floor(value));
+const command_slow_pwm_slider = inputs_wide_range([0, PWM_BASE], {value: PWM_BASE * 0.005, step: 1, label: "Slow pwm:"});
+const command_slow_pwm = transformed_input_value(command_slow_pwm_slider, (value) => Math.floor(value));
 
 // Timeout duration for each command. For safety, the motor runs each drive command for a short period until commanded again.
 const command_duration_slider = inputs_wide_range([0, max_timeout*millis_per_cycle], {value: 510, step: 1, label: "Command timeout (ms):"});
@@ -411,15 +413,16 @@ function start_command_loop(loop_function){
 // All the buttons
 // ---------------
 
-
+async function get_readouts_snapshot(){
+    if (!motor_controller) return;
+    await motor_controller.send_command({message_code: MessageCode.STREAM_READOUTS, stream_state: 0});
+    motor_controller.reset_history();
+    await motor_controller.send_command({message_code: MessageCode.GET_READOUTS_SNAPSHOT, stream_state: HISTORY_SIZE});
+}
 
 const data_request_buttons = Inputs.button(
   [
-    ["Get readout snapshot", async function(){
-      if (!motor_controller) return;
-      motor_controller.reset_history();
-      await motor_controller.send_command({message_code: MessageCode.GET_READOUTS_SNAPSHOT, stream_state: HISTORY_SIZE});
-    }],
+    ["Get readout snapshot", get_readouts_snapshot],
     ["Stream motor data", async function(){
       if (!motor_controller) return;
       motor_controller.reset_history();
@@ -443,90 +446,6 @@ const data_request_buttons = Inputs.button(
   {label: "Read data"},
 );
 d3.select(data_request_buttons).selectAll("button").style("height", "4em");
-
-const test_buttons = Inputs.button(
-  [
-    ["Test all permutation", async function(){
-      let drive_schedule = [
-        [0, 1.0],
-        [0, 0.0],
-        [Math.PI * 1 / 3, 1.0],
-        [Math.PI * 1 / 3, 0.0],
-        [Math.PI * 2 / 3, 1.0],
-        [Math.PI * 2 / 3, 0.0],
-      ].map(([angle, value]) => ({
-        motor_flags: ENABLE_ALL_OUTPUTS,
-        duration: HISTORY_SIZE / 6,
-        fast_pwm: command_fast_pwm * value,
-        open_angle: radians_to_angle_units(angle),
-        fast_speed: 0,
-      }));
-      drive_schedule.message_code = MessageCode.SET_DRIVE_SCHEDULE;
-      await motor_controller.send_command(drive_schedule);
-    }],
-    ["Test ground short", async function(){
-      await motor_controller.send_command({
-        message_code: MessageCode.SET_DRIVE_STATE,
-        motor_flags: ENABLE_ALL_OUTPUTS,
-        duration: HISTORY_SIZE,
-        fast_pwm: 0,
-      });
-    }],
-    ["Test increasing steps", async function(){
-      let drive_schedule = [0.0, 0.25, 0.5, 1.0, 0.75, 0.0].map(value => ({
-        motor_flags: ENABLE_ALL_OUTPUTS,
-        duration: HISTORY_SIZE / 6,
-        fast_pwm: command_fast_pwm * value,
-        open_angle: command_angle,
-        fast_speed: 0,
-      }));
-      drive_schedule.message_code = MessageCode.SET_DRIVE_SCHEDULE;
-      await motor_controller.send_command(drive_schedule);
-    }],
-    ["HFI Saliency Pulses", async function(){
-      // For the saliency detection pulses we will drive the motor open loop at positive
-      // speed until we reach 45 degree electrical angle. Then negative speed until we reach
-      // -45 degree electrical angle. And again positive speed back to 0.
-      const common_state = {
-        motor_flags: ENABLE_ALL_OUTPUTS,
-        fast_pwm: command_fast_pwm,
-        open_angle: command_angle,
-      };
-
-      // const half_duration = Math.floor(
-      //   Math.PI / 4 / 
-      //   speed_units_to_rotations_per_millisecond(command_fast_speed) * 
-      //   (pwm_cycles_per_second / 1000.0)
-      // );
-      
-      // Or we just rotate it for a fixed duration, the math works easier on chip so 
-      // we don't have to do DIVISIOOOOOON.
-      const half_duration = 8;
-
-      let drive_schedule = [
-        {
-          ...common_state, 
-          fast_speed: command_fast_speed,
-          duration: half_duration,
-        },
-        {
-          ...common_state,
-          fast_speed: -command_fast_speed,
-          duration: half_duration * 2,
-        },
-        {
-          ...common_state,
-          fast_speed: command_fast_speed,
-          duration: half_duration,
-        }
-      ];
-      drive_schedule.message_code = MessageCode.SET_DRIVE_SCHEDULE;
-      await motor_controller.send_command(drive_schedule);
-    }],
-  ],
-  {label: "Test sequence"},
-);
-d3.select(test_buttons).selectAll("button").style("height", "4em");
 
 const stop_buttons = Inputs.button(
   [
@@ -562,71 +481,57 @@ d3.select(stop_buttons)
 
 const simple_drive_buttons = Inputs.button(
   [
-    ["Drive open loop +", async function(){
+    ["Drive fast+", async function(){
       await motor_controller.send_command({
         message_code: MessageCode.SET_DRIVE_STATE,
         motor_flags: ENABLE_ALL_OUTPUTS,
         duration: command_duration,
         fast_speed: +command_fast_speed,
         fast_pwm: command_fast_pwm,
-        static_pwm: 0,
-        static_angle: 0,
+        slow_speed: 0,
+        slow_pwm: 0,
       });
     }],
-    ["Drive open loop -", async function(){
-
+    ["Drive fast-", async function(){
       await motor_controller.send_command({
         message_code: MessageCode.SET_DRIVE_STATE,
         motor_flags: ENABLE_ALL_OUTPUTS,
         duration: command_duration,
         fast_speed: -command_fast_speed,
         fast_pwm: command_fast_pwm,
-        static_pwm: 0,
-        static_angle: 0,
+        slow_speed: 0,
+        slow_pwm: 0,
       });
     }],
-    ["Drive closed loop +", async function(){
+    ["Drive slow", async function(){
       await motor_controller.send_command({
         message_code: MessageCode.SET_DRIVE_STATE,
         motor_flags: ENABLE_ALL_OUTPUTS,
         duration: command_duration,
-        closed_speed: +command_closed_speed,
-        closed_current: command_torque_current,
-        fast_speed: 0,
-        fast_pwm: 0
+        slow_speed: 0,
+        slow_pwm: command_slow_pwm,
       });
     }],
-    ["Drive closed loop -", async function(){
-      await motor_controller.send_command({
-        message_code: MessageCode.SET_DRIVE_STATE,
-        motor_flags: ENABLE_ALL_OUTPUTS,
-        duration: command_duration,
-        closed_speed: -command_closed_speed,
-        closed_current: command_torque_current,
-        fast_speed: 0,
-        fast_pwm: 0
-      });
-    }],
-    ["Drive mixed +", async function(){
+    ["Drive mixed+", async function(){
       await motor_controller.send_command({
         message_code: MessageCode.SET_DRIVE_STATE,
         motor_flags: ENABLE_ALL_OUTPUTS,
         duration: command_duration,
         fast_speed: +command_fast_speed,
         fast_pwm: command_fast_pwm,
-        closed_speed: +command_closed_speed,
-        closed_current: command_torque_current,
+        slow_speed: 0,
+        slow_pwm: command_slow_pwm,
       });
     }],
-    ["Drive mixed -", async function(){
+    ["Drive mixed-", async function(){
       await motor_controller.send_command({
         message_code: MessageCode.SET_DRIVE_STATE,
         motor_flags: ENABLE_ALL_OUTPUTS,
         duration: command_duration,
         fast_speed: -command_fast_speed,
         fast_pwm: command_fast_pwm,
-        closed_speed: -command_closed_speed,
-        closed_current: command_torque_current,
+        slow_speed: 0,
+        slow_pwm: command_slow_pwm,
       });
     }]
     // TODO: these need fixin' we want PWM always positive.
@@ -1265,7 +1170,6 @@ const plot_current_calibration = plot_lines({
     {y: "slow_current_magnitude", label: "Slow Current", color: colors_categories[3]},
     {y: "n1fast_current_magnitude", label: "N1 Fast Current", color: colors_categories[4]},
     {y: "p2fast_current_magnitude", label: "P2 Fast Current", color: colors_categories[5]},
-    {y: "p3fast_current_magnitude", label: "P3 EMF Current", color: colors_categories[6]},
     {y: "emf_current_magnitude", label: "EMF Current", color: colors_categories[7]},
   ],
   curve,
@@ -1290,8 +1194,6 @@ const plot_angles_calibration = plot_lines({
     {y: "n1fast_current_angle", label: "N1 Fast Angle", color: colors_categories[7]},
     {y: (d) => (d.saliency_angle * 0.5), label: "Saliency axis", color: colors_categories[8]},
     {y: (d) => normalize_radians(2.0 * d.hysteresis_angle) * 0.5, label: "Hysteresis axis", color: colors_categories[9]},
-    {y: "p2fast_current_angle", label: "P2 Fast Angle", color: colors_categories[11]},
-    {y: "p3fast_current_angle", label: "P3 EMF Angle", color: colors_categories[12]},
     {y: "drive_voltage_angle", label: "Drive Voltage", color: colors_categories[13]},
   ],
   curve,
@@ -1341,22 +1243,6 @@ const plot_rotating_with_p2fast_angle = plot_lines({
     {y: "p2fast_q_current", label: "Q Open Current", color: colors_categories[5]},
     {y: "p2fast_expected_d_current", label: "Expected D Current", color: d3.color(colors_categories[4]).darker(1)},
     {y: "p2fast_expected_q_current", label: "Expected Q Current", color: d3.color(colors_categories[5]).darker(1)},
-  ],
-  curve,
-});
-
-const plot_rotating_with_p3fast_angle = plot_lines({
-  subtitle: "Rotating Frame (+3 fast_angle)",
-  description: "D and Q axis voltages.",
-  width: 1200, height: 400,
-  x: "time",
-  x_label: "Time (ms)",
-  y_label: "Current",
-  channels: [
-    {y: "p3fast_d_current", label: "D Open Current", color: colors_categories[4]},
-    {y: "p3fast_q_current", label: "Q Open Current", color: colors_categories[5]},
-    {y: "p3fast_expected_d_current", label: "Expected D Current", color: d3.color(colors_categories[4]).darker(1)},
-    {y: "p3fast_expected_q_current", label: "Expected Q Current", color: d3.color(colors_categories[5]).darker(1)},
   ],
   curve,
 });
@@ -1423,7 +1309,6 @@ const monitoring_plots = {
   plot_rotating_with_fast_angle,
   plot_rotating_with_n1fast_angle,
   plot_rotating_with_p2fast_angle,
-  plot_rotating_with_p3fast_angle,
   plot_rotating_with_emf_angle,
   plot_static_residuals,
 };

@@ -195,9 +195,14 @@ void ADC1_2_IRQHandler(void){
     // Get the common mode current. It should be 0 in theory, but of course it is not in practice...
     readout.zero_current = (std::get<0>(currents) + std::get<1>(currents) + std::get<2>(currents)) * one_third;
     const float square_current = square(readout.x_current) + square(readout.y_current);
-    
-    const bool current_detected = square_current > calibration_parameters.current_variance;
+    const float current_magnitude = std::sqrt(square_current);
+    const bool current_detected = current_magnitude > calibration_parameters.current_stdev;
 
+    readout.average_current = ewma(
+        readout.average_current,
+        current_magnitude,
+        calibration_parameters.stats_ki
+    );
 
     // Rotating frame observers
     // ------------------------
@@ -223,14 +228,10 @@ void ADC1_2_IRQHandler(void){
     // probing voltage we see a harmonic that is aligned with the rotor angle. I believe
     // this is due to the bias of the rotor magnet that affects the total hysteresis loss.
 
-    const bool fast_is_active = readout.fast_pwm != 0;
-    const bool slow_is_active = readout.slow_pwm != 0;
-    // TODO: we need to condition tracking around slow_speed +- dc_resistance_ki * radians_to_angle_units
-    // and also around fast_speed +- resistance_ki * radians_to_angle_units
-    const bool emf_tracking = true;
+
 
     // We will compute angle gradients using the gradients in current units x radians, so we scale by current magnitude.
-    const float angle_scaling = radians_to_angle_units / std::sqrt(square_current + calibration_parameters.current_variance);
+    const float angle_scaling = radians_to_angle_units / (current_magnitude + calibration_parameters.current_stdev);
 
     const int32_t predicted_emf_current_angle = readout.emf_current_angle + static_cast<int32_t>(readout.emf_speed);
     
@@ -245,7 +246,6 @@ void ADC1_2_IRQHandler(void){
     const int32_t absolute_fast_angle = readout.fast_current_angle + adjusted_fast_angle;
     const int32_t absolute_n1fast_angle = readout.n1fast_current_angle - adjusted_fast_angle;
     const int32_t absolute_p2fast_angle = readout.p2fast_current_angle + 2 * adjusted_fast_angle;
-    const int32_t absolute_p3fast_angle = readout.p3fast_current_angle + 3 * adjusted_fast_angle;
 
     const float fast_sin = get_sin(absolute_fast_angle);
     const float fast_cos = get_cos(absolute_fast_angle);
@@ -253,8 +253,6 @@ void ADC1_2_IRQHandler(void){
     const float n1fast_cos = get_cos(absolute_n1fast_angle);
     const float p2fast_sin = get_sin(absolute_p2fast_angle);
     const float p2fast_cos = get_cos(absolute_p2fast_angle);
-    const float p3fast_sin = get_sin(absolute_p3fast_angle);
-    const float p3fast_cos = get_cos(absolute_p3fast_angle);
 
     const float slow_sin = get_sin(absolute_slow_angle);
     const float slow_cos = get_cos(absolute_slow_angle);
@@ -271,9 +269,6 @@ void ADC1_2_IRQHandler(void){
     const float p2fast_x_current = p2fast_cos * readout.p2fast_current_magnitude;
     const float p2fast_y_current = p2fast_sin * readout.p2fast_current_magnitude;
 
-    const float p3fast_x_current = p3fast_cos * readout.p3fast_current_magnitude;
-    const float p3fast_y_current = p3fast_sin * readout.p3fast_current_magnitude;
-
     const float emf_x_current = cos_emf * readout.emf_current_magnitude;
     const float emf_y_current = sin_emf * readout.emf_current_magnitude;
 
@@ -283,7 +278,6 @@ void ADC1_2_IRQHandler(void){
         fast_x_current -
         n1fast_x_current -
         p2fast_x_current -
-        p3fast_x_current -
         emf_x_current
     );
     const float y_residual = (
@@ -292,7 +286,6 @@ void ADC1_2_IRQHandler(void){
         fast_y_current -
         n1fast_y_current -
         p2fast_y_current -
-        p3fast_y_current -
         emf_y_current
     );
 
@@ -303,6 +296,19 @@ void ADC1_2_IRQHandler(void){
         calibration_parameters.variance_ki
     );
 
+    // First disambiguation
+    // --------------------
+    // ! Don't track EMF when slow is active because it competes for the same error and both values blow up!
+        
+    const bool slow_is_active = readout.slow_pwm != 0;
+    const bool enable_emf_tracking = not slow_is_active;
+
+    // EMF frame tracking
+    // ------------------
+    // Track the EMF current vector and rotate the emf frame with it. Do some statistics on the angle
+    // to figure out when we have reliable EMF tracking including the movement direction.
+
+
     std::tie(readout.emf_current_magnitude, readout.emf_current_angle) = vector_gradient_descent(
         readout.emf_current_magnitude,
         predicted_emf_current_angle,
@@ -312,7 +318,7 @@ void ADC1_2_IRQHandler(void){
         sin_emf,
         angle_scaling,
         calibration_parameters.emf_ki,
-        emf_tracking
+        enable_emf_tracking
     );
 
     // Check if the EMF angle is relatively stable. This is a proxy for detecting emf because at 0 speed, 0 emf, and
@@ -356,6 +362,22 @@ void ADC1_2_IRQHandler(void){
         slow_is_active
     );
 
+    // Second disambiguation
+    // ---------------------
+    
+    const float speed_diff = std::fabs(readout.emf_speed - readout.fast_speed);
+    const float signal_mixing_speed = calibration_parameters.ac_resistance_ki * radians_to_angle_units;
+    const bool emf_mixed_with_fast = speed_diff < signal_mixing_speed;
+
+    const bool fast_is_active = (readout.fast_pwm != 0) & (not emf_mixed_with_fast);
+
+    // Probing and fast drive tracking
+    // -------------------------------
+    // Now track the current respone to our probing voltage. Or the motor reaction from the frame
+    // of the driving voltage when we're driving the motor fast enough to have an emf fix.
+
+    
+    // Note that we must freeze the fast current tracking when emf is messing up our readings.
     std::tie(readout.fast_current_magnitude, readout.fast_current_angle) = vector_gradient_descent(
         readout.fast_current_magnitude,
         readout.fast_current_angle,
@@ -387,18 +409,6 @@ void ADC1_2_IRQHandler(void){
         y_residual,
         p2fast_cos,
         p2fast_sin,
-        angle_scaling,
-        calibration_parameters.hysteresis_ki,
-        fast_is_active
-    );
-
-    std::tie(readout.p3fast_current_magnitude, readout.p3fast_current_angle) = vector_gradient_descent(
-        readout.p3fast_current_magnitude,
-        readout.p3fast_current_angle,
-        x_residual,
-        y_residual,
-        p3fast_cos,
-        p3fast_sin,
         angle_scaling,
         calibration_parameters.hysteresis_ki,
         fast_is_active

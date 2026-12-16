@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.258.0";
+constexpr char const* VERSION_STRING = "0.261.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -216,6 +216,8 @@ struct Readout {
   float y_current;
   // The current common mode in the DQ0 transform.
   float zero_current;
+  // Slow average of the current magnitude.
+  float average_current;
   // Whether drive voltage was excited.
   uint8_t drive_voltage_excited;
   // Whether resistance was excited.
@@ -274,12 +276,6 @@ struct Readout {
   float p2fast_current_magnitude;
   // Angle of the fast current at twice the fast_speed.
   int32_t p2fast_current_angle;
-  // Magnitude of the fast current at three times the fast_speed; I believe this is the effect
-  // of hysteresis while the rotor is rotating. It's a very significant ripple we might wish
-  // to correct for when driving the motor. Maybe it becomes quieter.
-  float p3fast_current_magnitude;
-  // Angle of the fast current at three times the fast_speed.
-  int32_t p3fast_current_angle;
   // Variance of the residual, unexplained current.
   float residual_variance;
 };
@@ -317,6 +313,8 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   write_float32(buffer + offset, value.y_current);;
   offset += 4;
   write_float32(buffer + offset, value.zero_current);;
+  offset += 4;
+  write_float32(buffer + offset, value.average_current);;
   offset += 4;
   write_uint8(buffer + offset, value.drive_voltage_excited);;
   offset += 1;
@@ -362,10 +360,6 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 4;
   write_int32(buffer + offset, value.p2fast_current_angle);;
   offset += 4;
-  write_float32(buffer + offset, value.p3fast_current_magnitude);;
-  offset += 4;
-  write_int32(buffer + offset, value.p3fast_current_angle);;
-  offset += 4;
   write_float32(buffer + offset, value.residual_variance);;
   offset += 4;
 }
@@ -405,6 +399,8 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   result.y_current = read_float32(buffer + offset);
   offset += 4;
   result.zero_current = read_float32(buffer + offset);
+  offset += 4;
+  result.average_current = read_float32(buffer + offset);
   offset += 4;
   result.drive_voltage_excited = read_uint8(buffer + offset);
   offset += 1;
@@ -449,10 +445,6 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   result.p2fast_current_magnitude = read_float32(buffer + offset);
   offset += 4;
   result.p2fast_current_angle = read_int32(buffer + offset);
-  offset += 4;
-  result.p3fast_current_magnitude = read_float32(buffer + offset);
-  offset += 4;
-  result.p3fast_current_angle = read_int32(buffer + offset);
   offset += 4;
   result.residual_variance = read_float32(buffer + offset);
   offset += 4;
@@ -985,7 +977,7 @@ static inline SetStateSeekAngle read_SetStateSeekAngle(uint8_t const* buffer) {
 // Parameters for motor calibration.
 struct CalibrationParameters {
   // The expected baseline measurement noise for the current readings.
-  float current_variance;
+  float current_stdev;
   // Maximum allowable current offset to adjust the current sensing bias from 0.
   float current_offset_maximum;
   // Integral gain for the zero current adjustment.
@@ -1045,7 +1037,7 @@ struct CalibrationParameters {
 
 static inline void write_CalibrationParameters(uint8_t * buffer, CalibrationParameters const& value) {
   size_t offset = 0;
-  write_float32(buffer + offset, value.current_variance);;
+  write_float32(buffer + offset, value.current_stdev);;
   offset += 4;
   write_float32(buffer + offset, value.current_offset_maximum);;
   offset += 4;
@@ -1105,7 +1097,7 @@ static inline CalibrationParameters read_CalibrationParameters(uint8_t const* bu
   
   CalibrationParameters result;
   
-  result.current_variance = read_float32(buffer + offset);
+  result.current_stdev = read_float32(buffer + offset);
   offset += 4;
   result.current_offset_maximum = read_float32(buffer + offset);
   offset += 4;
@@ -1384,7 +1376,7 @@ constexpr size_t message_size(MessageCode code) {
     case MessageCode::NULL_MESSAGE_CODE: return 2;
     case MessageCode::GET_VERSION: return 2;
     case MessageCode::VERSION: return 66;
-    case MessageCode::READOUT: return 138;
+    case MessageCode::READOUT: return 134;
     case MessageCode::INFO: return 14;
     case MessageCode::STREAM_READOUTS: return 6;
     case MessageCode::GET_READOUTS_SNAPSHOT: return 6;
@@ -1437,9 +1429,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::READOUT: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::READOUT));
-      if (max_size < 2 + 136) return 0;
+      if (max_size < 2 + 132) return 0;
       write_Readout(buffer + 2, std::get<Readout>(message.message_data));
-      return 138;
+      return 134;
     }
     case MessageCode::INFO: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::INFO));
@@ -1611,7 +1603,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::READOUT: {
-      if (size != 2 + 136) return false;
+      if (size != 2 + 132) return false;
       message.message_data = read_Readout(buffer + 2);
       return true;
     }
