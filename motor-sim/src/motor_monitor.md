@@ -44,12 +44,12 @@ Motor Commands
   <span>${simple_drive_buttons}</span>
   <span>${command_duration_slider}</span>
   <span>${command_fast_pwm_slider}</span>
-  <span>${command_slow_pwm_slider}</span>
   <span>${command_fast_speed_slider}</span>
+  <span>${command_slow_pwm_slider}</span>
+  <span>${command_slow_speed_slider}</span>
 </div>
 <div>
   <span>${command_torque_current_slider}</span>
-  <span>${command_closed_speed_slider}</span>
   <span>${seek_drive_buttons}</span>
   <span>${quickselect_angle_buttons}</span>
   <span>${command_angle_slider}</span>
@@ -314,9 +314,9 @@ d3.select(connect_buttons).selectAll("button").style("height", "3em");
 // The following variables are pairs of input html elements and their corresponding input value observers.
 
 // Slider to choose the command specific PWM setting.
-const command_fast_pwm_slider = inputs_wide_range([0, PWM_BASE], {value: PWM_BASE * 0.01, step: 1, label: "Fast pwm:"});
+const command_fast_pwm_slider = inputs_wide_range([0, PWM_BASE], {value: PWM_BASE * 32 / 3072, step: 1, label: "Fast pwm:"});
 const command_fast_pwm = transformed_input_value(command_fast_pwm_slider, (value) => Math.floor(value));
-const command_slow_pwm_slider = inputs_wide_range([0, PWM_BASE], {value: PWM_BASE * 0.005, step: 1, label: "Slow pwm:"});
+const command_slow_pwm_slider = inputs_wide_range([0, PWM_BASE], {value: PWM_BASE * 16 / 3072, step: 1, label: "Slow pwm:"});
 const command_slow_pwm = transformed_input_value(command_slow_pwm_slider, (value) => Math.floor(value));
 
 // Timeout duration for each command. For safety, the motor runs each drive command for a short period until commanded again.
@@ -332,11 +332,12 @@ const command_fast_speed_slider = inputs_wide_range(
   {value: 1.2, step: 0.01, label: "Angular speed value (rotations/ms)"});
 const command_fast_speed = transformed_input_value(command_fast_speed_slider, rotations_per_millisecond_to_speed_units);
 
-const command_closed_speed_slider = inputs_wide_range(
-  [0.0, speed_units_to_rotations_per_millisecond(max_angular_speed)],
-  {value: 0.05, step: 0.001, label: "Closed speed (rot/ms)"}
+
+const command_slow_speed_slider = inputs_wide_range(
+  [0.0, 0.1],
+  {value: 0.001, step: 0.001, label: "Slow speed (rot/ms)"}
 );
-const command_closed_speed = transformed_input_value(command_closed_speed_slider, rotations_per_millisecond_to_speed_units);
+const command_slow_speed = transformed_input_value(command_slow_speed_slider, rotations_per_millisecond_to_speed_units);
 
 // Choose the target angle for certain commands.
 const command_angle_slider = inputs_wide_range([-Math.PI, Math.PI], {value: 0, step: 0.01, label: "Command angle (radians):"});
@@ -503,12 +504,21 @@ const simple_drive_buttons = Inputs.button(
         slow_pwm: 0,
       });
     }],
-    ["Drive slow", async function(){
+    ["Drive slow+", async function(){
       await motor_controller.send_command({
         message_code: MessageCode.SET_DRIVE_STATE,
         motor_flags: ENABLE_ALL_OUTPUTS,
         duration: command_duration,
-        slow_speed: 0,
+        slow_speed: command_slow_speed,
+        slow_pwm: command_slow_pwm,
+      });
+    }],
+    ["Drive slow-", async function(){
+      await motor_controller.send_command({
+        message_code: MessageCode.SET_DRIVE_STATE,
+        motor_flags: ENABLE_ALL_OUTPUTS,
+        duration: command_duration,
+        slow_speed: -command_slow_speed,
         slow_pwm: command_slow_pwm,
       });
     }],
@@ -519,7 +529,7 @@ const simple_drive_buttons = Inputs.button(
         duration: command_duration,
         fast_speed: +command_fast_speed,
         fast_pwm: command_fast_pwm,
-        slow_speed: 0,
+        slow_speed: +command_slow_speed,
         slow_pwm: command_slow_pwm,
       });
     }],
@@ -530,7 +540,7 @@ const simple_drive_buttons = Inputs.button(
         duration: command_duration,
         fast_speed: -command_fast_speed,
         fast_pwm: command_fast_pwm,
-        slow_speed: 0,
+        slow_speed: -command_slow_speed,
         slow_pwm: command_slow_pwm,
       });
     }]
@@ -930,7 +940,7 @@ const plot_electric_position = plot_lines({
       draw_extra: setup_stdev_95({stdev: (d) => d.emf_angle_stdev}),
     },
     {y: (d) => normalize_radians(2*d.emf_current_angle)*0.5, label: "EMF Current Axis", color: d3.color(colors.voltage_angle).brighter(1)},
-    {y: (d) => d.drive_voltage_magnitude > 0 ? d.drive_voltage_angle : null, label: "Drive Voltage Angle", color: colors_categories[2]},
+    {y: "drive_voltage_angle", label: "Drive Voltage Angle", color: colors_categories[2]},
   ],
   curve,
 });
@@ -1221,7 +1231,7 @@ const plot_rotating_with_n1fast_angle = plot_lines({
   width: 1200, height: 400,
   x: "time",
   x_label: "Time (ms)",
-  y_label: "Current",
+  y_label: "Current (A)",
   channels: [
     {y: "n1fast_d_current", label: "D Open Current", color: colors_categories[4]},
     {y: "n1fast_q_current", label: "Q Open Current", color: colors_categories[5]},
@@ -1233,11 +1243,11 @@ const plot_rotating_with_n1fast_angle = plot_lines({
 
 const plot_rotating_with_p2fast_angle = plot_lines({
   subtitle: "Rotating Frame (+2 fast_angle)",
-  description: "D and Q axis voltages.",
+  description: "D and Q axis currents.",
   width: 1200, height: 400,
   x: "time",
   x_label: "Time (ms)",
-  y_label: "Current",
+  y_label: "Current (A)",
   channels: [
     {y: "p2fast_d_current", label: "D Open Current", color: colors_categories[4]},
     {y: "p2fast_q_current", label: "Q Open Current", color: colors_categories[5]},
@@ -1249,16 +1259,32 @@ const plot_rotating_with_p2fast_angle = plot_lines({
 
 const plot_rotating_with_emf_angle = plot_lines({
   subtitle: "Rotating Frame (+EMF angle)",
-  description: "D and Q axis voltages.",
+  description: "D and Q axis currents.",
   width: 1200, height: 400,
   x: "time",
   x_label: "Time (ms)",
-  y_label: "Current",
+  y_label: "Current (A)",
   channels: [
     {y: "emf_d_current", label: "D Open Current", color: colors_categories[4]},
     {y: "emf_q_current", label: "Q Open Current", color: colors_categories[5]},
     {y: "emf_expected_d_current", label: "Expected D Current", color: d3.color(colors_categories[4]).darker(1)},
     {y: "emf_expected_q_current", label: "Expected Q Current", color: d3.color(colors_categories[5]).darker(1)},
+  ],
+  curve,
+});
+
+const plot_rotating_with_slow_angle = plot_lines({
+  subtitle: "Rotating Frame (+slow_angle)",
+  description: "X and Y residuals.",
+  width: 1200, height: 400,
+  x: "time",
+  x_label: "Time (ms)",
+  y_label: "Current (A)",
+  channels: [
+    {y: "slow_d_current", label: "Slow D", color: colors_categories[4]},
+    {y: "slow_q_current", label: "Slow Q", color: colors_categories[5]},
+    {y: "slow_expected_d_current", label: "Expected D", color: d3.color(colors_categories[4]).darker(1)},
+    {y: "slow_expected_q_current", label: "Expected Q", color: d3.color(colors_categories[5]).darker(1)},
   ],
   curve,
 });
@@ -1276,8 +1302,6 @@ const plot_static_residuals = plot_lines({
     {y: "residual_stdev", label: "Residual Stdev", color: colors_categories[6]},
     {y: "emf_x_current", label: "EMF X", color: colors_categories[7]},
     {y: "emf_y_current", label: "EMF Y", color: colors_categories[8]},
-    {y: "slow_x_current", label: "Slow X Current", color: colors_categories[9]},
-    {y: "slow_y_current", label: "Slow Y Current", color: colors_categories[10]},
     {y: "x_current", label: "X Current", color: colors_categories[11]},
     {y: "y_current", label: "Y Current", color: colors_categories[12]},
   ],
@@ -1310,6 +1334,7 @@ const monitoring_plots = {
   plot_rotating_with_n1fast_angle,
   plot_rotating_with_p2fast_angle,
   plot_rotating_with_emf_angle,
+  plot_rotating_with_slow_angle,
   plot_static_residuals,
 };
 
