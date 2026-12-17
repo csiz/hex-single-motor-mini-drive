@@ -177,7 +177,7 @@ void ADC1_2_IRQHandler(void){
     readout.average_current = ewma(
         readout.average_current,
         current_magnitude,
-        calibration_parameters.stats_ki
+        calibration_parameters.dc_resistance_ki
     );
 
     // Rotating frame observers

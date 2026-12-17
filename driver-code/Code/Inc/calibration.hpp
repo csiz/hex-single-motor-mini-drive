@@ -36,7 +36,8 @@ static inline hex_mini_drive::CalibrationInstance init_calibration_instance(
 }
 
 // Update calibration from readout and return whether the series should end.
-static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout) {
+static inline void calibrate_from_readout(hex_mini_drive::Readout const& readout) {
+
   // Calibration checks
   // ------------------
   // 
@@ -52,19 +53,16 @@ static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout
 
   // Stop calibration updates when we are undervoltage or overcurrent, we won't get accurate readings.
   const bool undervoltage = readout.vcc_voltage < control_parameters.vcc_undervoltage;
-  const float square_current = square(readout.x_current) + square(readout.y_current);
-  const bool overcurrent = square_current > max_drive_current_square;
 
-  // Abort the calibration instance if we triggered the stop conditions.
-  if (undervoltage or overcurrent) {
-    if (calibration_instance.count) {
-      // We already have stats, abort calibration instance.
-      return true;
-    } else {
-      // We don't have stats, wait until the condition settles, hopefully.
-      return false;
-    }
-  }
+  // Our current sensors can't read over this limit.
+  const bool overcurrent = (square(readout.x_current) + square(readout.y_current)) > max_drive_current_square;
+
+  // Because our best source of voltage information is the drive voltage we also need to make sure
+  // we are driving with enough power to get any information.
+  const bool idle = (readout.fast_pwm == 0) & (readout.slow_pwm == 0);
+
+  // Skip the calibration update if we are not in a good state.
+  if (undervoltage or overcurrent or idle) return;
 
   
   // From now on we are definitely calibrating.
@@ -94,25 +92,8 @@ static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout
   );
 
   
-  // // Update calibration parameters
-  // // -----------------------------
-
-  // // Because our best source of voltage information is the drive_voltage we also need to make sure
-  // // we are driving with enough power to get any information.
-  // // 
-  // // Because our best source of voltage information is the drive_voltage we also need to make sure
-  // // we are driving with enough power to get any information.
-  // readout.drive_voltage_excited = (readout.fast_pwm != 0) | (readout.slow_pwm != 0);
-
-  // const bool enable_learning = readout.drive_voltage_excited & (not emf_fix);
-  
-  // // Note we don't scale the angle updates by the variable learning_rate_multiplier.
-  
-  // readout.resistance_excited = enable_learning & current_detected;
-
-  // // Note that if inductance_saliency is greater than inductance, total inductance can go negative, whatever that means.
-  // // This usually happens when the motor is being super noisy and has to be held down, so it's clearly an error from emf,
-  // // but I do not know how to combine the calibration terms to extract a meaningful value from them in that case.
+  // Update calibration parameters
+  // -----------------------------
 
 
   // const bool zero_speed = calibration_instance.target_speed == 0.0f;
@@ -150,36 +131,6 @@ static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout
 
   // Check for stability
   // -------------------
-
-
-  // If our gradients are aligned over many steps than we should increase the learning rate;
-  // otherwise if the gradients are negative or below the expected variance we should lower
-  // the learning rate and see if we can optimize more.
-  // if(calibration_instance.gradients_dot > calibration_parameters.voltage_variance) {
-  //   calibration_instance.learning_rate_multiplier *= 1.f + calibration_parameters.multiplier_change;
-  //   if (calibration_instance.learning_rate_multiplier > calibration_instance.learning_rate_cap) {
-  //     calibration_instance.learning_rate_multiplier = calibration_instance.learning_rate_cap;
-  //     // Slowly decrease the cap to 1 so we don't get stuck oscillating at high error.
-  //     calibration_instance.learning_rate_cap = ewma(calibration_instance.learning_rate_cap, 1.0f, calibration_parameters.multiplier_cap_decay);
-  //   } else {
-  //     calibration_instance.learning_rate_cap = ewma(calibration_instance.learning_rate_cap, multiplier_maximum, calibration_parameters.multiplier_cap_decay);
-  //   }
-  // } else {
-  //   calibration_instance.learning_rate_multiplier = max(calibration_instance.learning_rate_multiplier * (1.f - calibration_parameters.multiplier_change), multiplier_minimum);
-  //   calibration_instance.learning_rate_cap = ewma(calibration_instance.learning_rate_cap, multiplier_maximum, calibration_parameters.multiplier_cap_decay);
-  // }
-
   
-  // // Periodically run checks then move on.
-  // if (calibration_instance.count % calibration_stability_check_period == 0){
-  //   calibration_instance.stable = calibration_instance.learning_rate_multiplier < calibration_parameters.multiplier_stable_threshold;
-  //   calibration_instance.resistance_excited = calibration_instance.resistance_excitation_fraction > calibration_parameters.excitation_threshold;
-  //   calibration_instance.inductance_excited = calibration_instance.inductance_excitation_fraction > calibration_parameters.excitation_threshold;
-  //   calibration_instance.hysteresis_excited = calibration_instance.hysteresis_excitation_fraction > calibration_parameters.excitation_threshold;
-  //   if (calibration_parameters.advance_when_stable and calibration_instance.stable) {
-  //     return true;
-  //   }
-  // }
-  
-  return false;
+  // Haha, nope, the ewma should stabilize within 2 * 1/ki steps.
 }

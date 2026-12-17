@@ -494,7 +494,7 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
     
     // Switch back to idle when the drive schedule has completed.
     case ControlMode::DRIVE_SCHEDULE: {
-      if (not drive_state_queue.read_available()) control_mode = ControlMode::IDLE;
+      if (not readout.duration_remaining) control_mode = ControlMode::IDLE;
       break;
     }
     // Seek a particular position.
@@ -504,12 +504,10 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
     }
     // Run calibration routine.
     case ControlMode::CALIBRATE: {
-      if (
-        not drive_state_queue.read_available() or 
-        calibrate_from_readout(readout)
-      ) {
+      if (not readout.duration_remaining) {
         finish_calibration_series();
       }
+      calibrate_from_readout(readout);
       break;
     }
   }
