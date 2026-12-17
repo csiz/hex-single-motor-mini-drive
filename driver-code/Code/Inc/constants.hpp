@@ -383,9 +383,9 @@ const hex_mini_drive::DriveState breaking_drive_state = {
     .store_readouts = 0,
     .motor_flags = ENABLE_ALL_OUTPUTS,
     .fast_pwm = 0.f,
-    .fast_speed = 0.f,
+    .fast_speed = 0,
     .slow_pwm = 0.f,
-    .slow_speed = 0.f,
+    .slow_speed = 0,
 };
 
 // Driver state for electrically disconnecting the motor.

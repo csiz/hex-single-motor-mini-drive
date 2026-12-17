@@ -27,20 +27,6 @@
 // Electrical and position state
 hex_mini_drive::Readout readout = {};
 
-
-// Additional state
-// ----------------
-// 
-// Unfortunately we need a tiny bit more state than the one we can serialize over the wire.
-// Maybe there's a way around it, but the big problem is we have to average motor outputs
-// over two PWM cycles to get the actual output.
-
-// Settings for the 3 phase MOSFET PWM drivers.
-MotorOutputs motor_outputs = breaking_motor_outputs;
-
-// Our outputs are delayed 1 cycle; store the previous outputs here before we use them.
-MotorOutputs previous_motor_outputs = breaking_motor_outputs;
-
 size_t drive_states_queued = 0;
 
 
@@ -157,14 +143,7 @@ void ADC1_2_IRQHandler(void){
     // Calculate the driven phase voltages from our PWM settings and the VCC voltage. We adjust our voltages
     // such that the 0 point corresponds to the voltage at the connection point of the three phases. The
     // motor stator coils are usually connected together by the manufacturer for a star configuration motor.
-    // const ThreePhase drive_voltages = {
-    //     (motor_outputs.u_duty + previous_motor_outputs.u_duty) * half_pwm_to_vcc,
-    //     (motor_outputs.v_duty + previous_motor_outputs.v_duty) * half_pwm_to_vcc,
-    //     (motor_outputs.w_duty + previous_motor_outputs.w_duty) * half_pwm_to_vcc
-    // };
 
-    // Store the active motor outputs for the next cycle.
-    previous_motor_outputs = motor_outputs;
 
     // Switching to DQ0 Frame
     // ----------------------
@@ -455,9 +434,9 @@ void ADC1_2_IRQHandler(void){
         (emf_angle_fix << emf_angle_fix_bit_offset)
     );
 
-    // Calculate and set motor outputs!!
-    // ---------------------------------
-
+    
+    // Get next command
+    // ----------------
 
     // Check if there is a command from the main loop.
     const size_t drive_states_available = drive_state_queue.read_available();
@@ -479,17 +458,24 @@ void ADC1_2_IRQHandler(void){
     } else {
         readout.duration_remaining = drive_state.duration;
     }
-
-
+    
     // Copy the commanded fast PWM and speed.
     readout.fast_pwm = drive_state.fast_pwm;
     readout.fast_speed = drive_state.fast_speed;
-    // Drive the inductors around a circle at the specified PWM and speed.
-    readout.fast_angle += static_cast<int32_t>(readout.fast_speed);
-
     // Dual drive a slow signal as well.
     readout.slow_pwm = drive_state.slow_pwm;
     readout.slow_speed = drive_state.slow_speed;
+    
+    readout.motor_flags = drive_state.motor_flags;
+
+
+    // Calculate and set motor outputs!!
+    // ---------------------------------
+
+    // Drive the inductors around a circle at the specified PWM and speed.
+    readout.fast_angle += static_cast<int32_t>(readout.fast_speed);
+
+
     readout.slow_angle += static_cast<int32_t>(readout.slow_speed);
 
     const auto [motor_a, motor_b, motor_c] = triple_int_cast(abc_transform({
@@ -504,7 +490,7 @@ void ADC1_2_IRQHandler(void){
             motor_c);
 
     // Calculate and store desired motor pwm;
-    motor_outputs = MotorOutputs{
+    const MotorOutputs motor_outputs = {
         motor_a - motor_min,
         motor_b - motor_min,
         motor_c - motor_min
@@ -521,10 +507,10 @@ void ADC1_2_IRQHandler(void){
     // drain extra power trying to half-switch the mosfets for a tiny amount of time.
     set_motor_outputs(motor_outputs);
 
-    readout.motor_flags = drive_state.motor_flags;
-
     // Enable phases based on the motor_flags settings.
     set_motor_status(readout.motor_flags);
+
+
 
 
     // End of cycle
