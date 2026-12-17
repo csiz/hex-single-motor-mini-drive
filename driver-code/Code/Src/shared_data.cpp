@@ -23,8 +23,6 @@ CircularQueue<hex_mini_drive::Readout, hex_mini_drive::HISTORY_SIZE> readout_his
 
 CircularQueue<hex_mini_drive::DriveState, hex_mini_drive::DRIVE_SCHEDULE_SIZE + 1> drive_state_queue = {};
 
-hex_mini_drive::DriveState default_drive_state = breaking_drive_state;
-
 bool set_angle_adjustment(int32_t const& adjustment){
     if (external_angle_adjustment) return false;
     external_angle_adjustment = adjustment;

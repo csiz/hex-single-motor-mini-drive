@@ -23,11 +23,8 @@
 // 
 // For our sanity we also want to keep the loop state condensed into as few variables as possible.
 
-
 // Electrical and position state
 hex_mini_drive::Readout readout = {};
-
-size_t drive_states_queued = 0;
 
 
 // Critical functions!! 23KHz PWM cycle
@@ -439,43 +436,49 @@ void ADC1_2_IRQHandler(void){
     // ----------------
 
     // Check if there is a command from the main loop.
-    const size_t drive_states_available = drive_state_queue.read_available();
+    if (drive_state_queue.read_available()) {
+        auto const& drive_state = drive_state_queue.peek();
 
-    const size_t drive_states_done = (
-        drive_states_available > drive_states_queued ? drive_states_queued :
-        drive_states_queued and not readout.duration_remaining ? 1 : 0
-    );
-    if (drive_states_done) {
-        drive_state_queue.mark_read(drive_states_done);
-        readout.duration_remaining = 0;
-    }
-    drive_states_queued = drive_states_available - drive_states_done;
+        // Special case 0 duration commands to mean jump to new angle (with 0 pwm though).
+        if (drive_state.duration == 0) {
+            readout.motor_flags = breaking_drive_state.motor_flags;
+            readout.fast_pwm = breaking_drive_state.fast_pwm;
+            readout.slow_pwm = breaking_drive_state.slow_pwm;
 
-    auto const& drive_state = drive_states_queued ? drive_state_queue.peek() : default_drive_state;
+            // Note, we set the angles from the speed values (they have the same units).
+            readout.fast_angle = drive_state.fast_speed;
+            readout.slow_angle = drive_state.slow_speed;
 
-    if (readout.duration_remaining) {
-        readout.duration_remaining -= 1;
+        // For all normal commands copy all drive state settings to the active readout.
+        } else {
+            readout.duration_remaining = drive_state.duration;
+            // TODO: maybe do something with drive_state.store_readouts?
+            readout.motor_flags = drive_state.motor_flags;
+            readout.fast_pwm = drive_state.fast_pwm;
+            readout.fast_speed = drive_state.fast_speed;
+            readout.slow_pwm = drive_state.slow_pwm;
+            readout.slow_speed = drive_state.slow_speed;
+        }
+
+        drive_state_queue.mark_read(1);
+
+    // Otherwise check if we've finished the current command.
+    } else if (not readout.duration_remaining) {
+        readout.motor_flags = breaking_drive_state.motor_flags;
+        readout.fast_pwm = breaking_drive_state.fast_pwm;
+        readout.slow_pwm = breaking_drive_state.slow_pwm;
+
+    // Carry on with current command and countdown duration.
     } else {
-        readout.duration_remaining = drive_state.duration;
+        readout.duration_remaining -= 1;
     }
-    
-    // Copy the commanded fast PWM and speed.
-    readout.fast_pwm = drive_state.fast_pwm;
-    readout.fast_speed = drive_state.fast_speed;
-    // Dual drive a slow signal as well.
-    readout.slow_pwm = drive_state.slow_pwm;
-    readout.slow_speed = drive_state.slow_speed;
-    
-    readout.motor_flags = drive_state.motor_flags;
-
 
     // Calculate and set motor outputs!!
     // ---------------------------------
 
-    // Drive the inductors around a circle at the specified PWM and speed.
+    // Drive the inductors around a circle at the specified speed.
     readout.fast_angle += static_cast<int32_t>(readout.fast_speed);
-
-
+    // And dual drive the slow tractor current at the slow speed (which is probably 0).
     readout.slow_angle += static_cast<int32_t>(readout.slow_speed);
 
     const auto [motor_a, motor_b, motor_c] = triple_int_cast(abc_transform({
@@ -509,9 +512,6 @@ void ADC1_2_IRQHandler(void){
 
     // Enable phases based on the motor_flags settings.
     set_motor_status(readout.motor_flags);
-
-
-
 
     // End of cycle
     // ------------

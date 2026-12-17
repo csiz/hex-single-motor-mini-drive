@@ -21,12 +21,6 @@
 
 
 
-// Last known motor values
-// -----------------------
-
-int32_t angle = 0;
-int32_t slow_angle = 0;
-
 // Main loop stats tracking
 // ------------------------
 
@@ -89,7 +83,7 @@ ControlMode control_mode = ControlMode::DRIVE_SCHEDULE;
 // Switch to idle control mode and cancel any ongoing mode.
 static inline void control_mode_idle(){
   while(drive_state_queue.write_available() < 1) {/* block until space */};
-  drive_state_queue.write(default_drive_state);
+  drive_state_queue.write(breaking_drive_state);
   control_mode = ControlMode::IDLE;
 }
 
@@ -102,14 +96,11 @@ static inline void control_mode_drive_state(hex_mini_drive::DriveState const& dr
 static inline void control_mode_drive_schedule(hex_mini_drive::DriveSchedule const& drive_schedule) {
   while(drive_state_queue.write_available() < hex_mini_drive::DRIVE_SCHEDULE_SIZE) {/* block until space */};
 
-  size_t i = 0;
-  for (; i < hex_mini_drive::DRIVE_SCHEDULE_SIZE; i++) {
+  for (size_t i = 0; i < hex_mini_drive::DRIVE_SCHEDULE_SIZE; i++) {
     auto const& drive_state = drive_schedule[i];
-    // The schedule lasts until the first state with 0 duration.
-    if (drive_state.duration == 0) break;
     drive_state_queue.write_at_offset(i, drive_state);
   }
-  drive_state_queue.mark_written(i);
+  drive_state_queue.mark_written(hex_mini_drive::DRIVE_SCHEDULE_SIZE);
  
   control_mode = ControlMode::DRIVE_SCHEDULE;
 }
@@ -148,15 +139,15 @@ static inline void control_mode_calibrate_static(hex_mini_drive::Calibration con
 // ----------------
 
 static inline void set_cordic(int32_t const x, int32_t const y){
-    LL_CORDIC_WriteData(CORDIC, std::bit_cast<uint32_t>(x));
-    LL_CORDIC_WriteData(CORDIC, std::bit_cast<uint32_t>(y));
+  LL_CORDIC_WriteData(CORDIC, std::bit_cast<uint32_t>(x));
+  LL_CORDIC_WriteData(CORDIC, std::bit_cast<uint32_t>(y));
 }
 
 static inline std::pair<int32_t, int32_t> get_cordic(){
-    return {
-        std::bit_cast<int32_t>(LL_CORDIC_ReadData(CORDIC)),
-        std::bit_cast<int32_t>(LL_CORDIC_ReadData(CORDIC))
-    };
+  return {
+    std::bit_cast<int32_t>(LL_CORDIC_ReadData(CORDIC)),
+    std::bit_cast<int32_t>(LL_CORDIC_ReadData(CORDIC))
+  };
 }
 
 // Initialization
@@ -466,8 +457,6 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
 
   last_readout_number = readout.readout_number;
 
-  angle = readout.angle;
-  slow_angle = readout.slow_angle;
 
   // Update control
   // --------------
