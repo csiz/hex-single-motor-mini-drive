@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.261.0";
+constexpr char const* VERSION_STRING = "0.262.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -227,17 +227,17 @@ struct Readout {
   // Whether hysteresis was excited.
   uint8_t hysteresis_excited;
   // PWM for open loop driving.
-  int32_t fast_pwm;
-  // Angle of open loop driving.
-  int32_t fast_angle;
+  float fast_pwm;
   // Speed of open loop driving for fast speeds where inductance and other effects are meaningful.
   float fast_speed;
+  // Angle of open loop driving.
+  int32_t fast_angle;
   // Current active PWM value applied to the coils at a fixed angle.
   float slow_pwm;
-  // Current angle of the static driving signal.
-  int32_t slow_angle;
   // Speed of the drive signal (must be slow enough that inductance is negligible).
   float slow_speed;
+  // Current angle of the static driving signal.
+  int32_t slow_angle;
   // Magnitude of the slow current vector.
   float slow_current_magnitude;
   // Angle of the slow current vector.
@@ -324,17 +324,17 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 1;
   write_uint8(buffer + offset, value.hysteresis_excited);;
   offset += 1;
-  write_int32(buffer + offset, value.fast_pwm);;
-  offset += 4;
-  write_int32(buffer + offset, value.fast_angle);;
+  write_float32(buffer + offset, value.fast_pwm);;
   offset += 4;
   write_float32(buffer + offset, value.fast_speed);;
   offset += 4;
+  write_int32(buffer + offset, value.fast_angle);;
+  offset += 4;
   write_float32(buffer + offset, value.slow_pwm);;
   offset += 4;
-  write_int32(buffer + offset, value.slow_angle);;
-  offset += 4;
   write_float32(buffer + offset, value.slow_speed);;
+  offset += 4;
+  write_int32(buffer + offset, value.slow_angle);;
   offset += 4;
   write_float32(buffer + offset, value.slow_current_magnitude);;
   offset += 4;
@@ -410,17 +410,17 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   offset += 1;
   result.hysteresis_excited = read_uint8(buffer + offset);
   offset += 1;
-  result.fast_pwm = read_int32(buffer + offset);
-  offset += 4;
-  result.fast_angle = read_int32(buffer + offset);
+  result.fast_pwm = read_float32(buffer + offset);
   offset += 4;
   result.fast_speed = read_float32(buffer + offset);
   offset += 4;
+  result.fast_angle = read_int32(buffer + offset);
+  offset += 4;
   result.slow_pwm = read_float32(buffer + offset);
   offset += 4;
-  result.slow_angle = read_int32(buffer + offset);
-  offset += 4;
   result.slow_speed = read_float32(buffer + offset);
+  offset += 4;
+  result.slow_angle = read_int32(buffer + offset);
   offset += 4;
   result.slow_current_magnitude = read_float32(buffer + offset);
   offset += 4;

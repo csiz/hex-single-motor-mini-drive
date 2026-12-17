@@ -390,6 +390,11 @@ const uint8_t DISABLE_ALL_OUTPUTS = 0;
 // Driver state for safely breaking the motor.
 const hex_mini_drive::DriveState breaking_drive_state = {
     .motor_flags = ENABLE_ALL_OUTPUTS,
+    .duration = 0,
+    .fast_pwm = 0.f,
+    .fast_speed = 0.f,
+    .slow_pwm = 0.f,
+    .slow_speed = 0.f,
 };
 
 // Driver state for electrically disconnecting the motor.

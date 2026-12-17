@@ -275,23 +275,23 @@ definitions:
 
 
       fast_pwm:
-        type: int32
+        type: float32
         doc: PWM for open loop driving.
-      fast_angle:
-        type: int32
-        doc: Angle of open loop driving.
       fast_speed:
         type: float32
         doc: Speed of open loop driving for fast speeds where inductance and other effects are meaningful.
+      fast_angle:
+        type: int32
+        doc: Angle of open loop driving.
       slow_pwm:
         type: float32
         doc: Current active PWM value applied to the coils at a fixed angle.
-      slow_angle:
-        type: int32
-        doc: Current angle of the static driving signal.
       slow_speed:
         type: float32
         doc: Speed of the drive signal (must be slow enough that inductance is negligible).
+      slow_angle:
+        type: int32
+        doc: Current angle of the static driving signal.
 
 
       slow_current_magnitude:

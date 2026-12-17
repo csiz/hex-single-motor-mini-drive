@@ -509,6 +509,8 @@ const simple_drive_buttons = Inputs.button(
         message_code: MessageCode.SET_DRIVE_STATE,
         motor_flags: ENABLE_ALL_OUTPUTS,
         duration: command_duration,
+        fast_speed: 0,
+        fast_pwm: 0,
         slow_speed: command_slow_speed,
         slow_pwm: command_slow_pwm,
       });
@@ -518,6 +520,8 @@ const simple_drive_buttons = Inputs.button(
         message_code: MessageCode.SET_DRIVE_STATE,
         motor_flags: ENABLE_ALL_OUTPUTS,
         duration: command_duration,
+        fast_speed: 0,
+        fast_pwm: 0,
         slow_speed: -command_slow_speed,
         slow_pwm: command_slow_pwm,
       });

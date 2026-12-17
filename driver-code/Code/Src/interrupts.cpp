@@ -503,21 +503,17 @@ void ADC1_2_IRQHandler(void){
         readout.duration_remaining = drive_state.duration;
     }
 
-    readout.fast_speed = drive_state.fast_speed;
 
+    // Copy the commanded fast PWM and speed.
+    readout.fast_pwm = drive_state.fast_pwm;
+    readout.fast_speed = drive_state.fast_speed;
     // Drive the inductors around a circle at the specified PWM and speed.
     readout.fast_angle += static_cast<int32_t>(readout.fast_speed);
 
-    // Copy the commanded PWM value from the drive command to our readout state.
-    readout.fast_pwm = drive_state.fast_pwm;
-
+    // Dual drive a slow signal as well.
     readout.slow_pwm = drive_state.slow_pwm;
-    
-    readout.slow_angle += static_cast<int32_t>(drive_state.slow_speed);
-    
-    
-
-    // Drive in open loop control.
+    readout.slow_speed = drive_state.slow_speed;
+    readout.slow_angle += static_cast<int32_t>(readout.slow_speed);
 
     const auto [motor_a, motor_b, motor_c] = triple_int_cast(abc_transform({
         readout.fast_pwm * get_cos(readout.fast_angle) + readout.slow_pwm * get_cos(readout.slow_angle),
