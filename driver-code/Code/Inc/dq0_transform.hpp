@@ -77,9 +77,3 @@ static inline std::tuple<int32_t, int32_t, int32_t> triple_int_cast(ThreePhase &
         static_cast<int32_t>(std::get<2>(x))
     };
 }
-
-static inline int32_t min_i32_no_branch(int32_t a, int32_t b) {
-    int32_t diff = a - b;
-    int32_t mask = diff >> 31;
-    return b + (diff & mask);
-}

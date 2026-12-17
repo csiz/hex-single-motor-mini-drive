@@ -281,6 +281,12 @@ constexpr int32_t third_circle = angle_base / 3;
 // 2/3 of a circle (2pi/3) aka 240 degrees.
 constexpr int32_t neg_third_circle = -third_circle;
 
+// 1/6 of a circle (pi/6) aka 60 degrees.
+constexpr int32_t sixth_circle = angle_base / 6;
+
+// Negative 1/6 of a circle (-pi/6) aka -60 degrees.
+constexpr int32_t neg_sixth_circle = -sixth_circle;
+
 // 1/4 of a circle (pi/4) aka 90 degrees.
 constexpr int32_t quarter_circle = angle_base / 4;
 

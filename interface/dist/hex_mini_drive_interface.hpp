@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.270.0";
+constexpr char const* VERSION_STRING = "0.272.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -209,7 +209,7 @@ struct Readout {
   // Rotor magnetic angle that was used to calculate the readout.
   int32_t predicted_angle;
   // Best estimate for the rotor magnetic angular speed.
-  float speed;
+  int32_t speed;
   // Current on the x axis.
   float x_current;
   // Current on the y axis.
@@ -221,13 +221,13 @@ struct Readout {
   // PWM for open loop driving.
   float fast_pwm;
   // Speed of open loop driving for fast speeds where inductance and other effects are meaningful.
-  float fast_speed;
+  int32_t fast_speed;
   // Angle of open loop driving.
   int32_t fast_angle;
   // Current active PWM value applied to the coils at a fixed angle.
   float slow_pwm;
   // Speed of the drive signal (must be slow enough that inductance is negligible).
-  float slow_speed;
+  int32_t slow_speed;
   // Current angle of the static driving signal.
   int32_t slow_angle;
   // Magnitude of the slow current vector.
@@ -239,7 +239,7 @@ struct Readout {
   // Angle of the current vector inducted by the EMF.
   int32_t emf_current_angle;
   // Angular speed of the EMF current vector.
-  float emf_speed;
+  int32_t emf_speed;
   // Variance of the EMF angle; used to determine if the EMF angle is too noisy to update.
   float emf_angle_variance;
   // Magnitude of the fast current vector.
@@ -298,7 +298,7 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 4;
   write_int32(buffer + offset, value.predicted_angle);;
   offset += 4;
-  write_float32(buffer + offset, value.speed);;
+  write_int32(buffer + offset, value.speed);;
   offset += 4;
   write_float32(buffer + offset, value.x_current);;
   offset += 4;
@@ -310,13 +310,13 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 4;
   write_float32(buffer + offset, value.fast_pwm);;
   offset += 4;
-  write_float32(buffer + offset, value.fast_speed);;
+  write_int32(buffer + offset, value.fast_speed);;
   offset += 4;
   write_int32(buffer + offset, value.fast_angle);;
   offset += 4;
   write_float32(buffer + offset, value.slow_pwm);;
   offset += 4;
-  write_float32(buffer + offset, value.slow_speed);;
+  write_int32(buffer + offset, value.slow_speed);;
   offset += 4;
   write_int32(buffer + offset, value.slow_angle);;
   offset += 4;
@@ -328,7 +328,7 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 4;
   write_int32(buffer + offset, value.emf_current_angle);;
   offset += 4;
-  write_float32(buffer + offset, value.emf_speed);;
+  write_int32(buffer + offset, value.emf_speed);;
   offset += 4;
   write_float32(buffer + offset, value.emf_angle_variance);;
   offset += 4;
@@ -376,7 +376,7 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   offset += 4;
   result.predicted_angle = read_int32(buffer + offset);
   offset += 4;
-  result.speed = read_float32(buffer + offset);
+  result.speed = read_int32(buffer + offset);
   offset += 4;
   result.x_current = read_float32(buffer + offset);
   offset += 4;
@@ -388,13 +388,13 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   offset += 4;
   result.fast_pwm = read_float32(buffer + offset);
   offset += 4;
-  result.fast_speed = read_float32(buffer + offset);
+  result.fast_speed = read_int32(buffer + offset);
   offset += 4;
   result.fast_angle = read_int32(buffer + offset);
   offset += 4;
   result.slow_pwm = read_float32(buffer + offset);
   offset += 4;
-  result.slow_speed = read_float32(buffer + offset);
+  result.slow_speed = read_int32(buffer + offset);
   offset += 4;
   result.slow_angle = read_int32(buffer + offset);
   offset += 4;
@@ -406,7 +406,7 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   offset += 4;
   result.emf_current_angle = read_int32(buffer + offset);
   offset += 4;
-  result.emf_speed = read_float32(buffer + offset);
+  result.emf_speed = read_int32(buffer + offset);
   offset += 4;
   result.emf_angle_variance = read_float32(buffer + offset);
   offset += 4;
@@ -591,7 +591,7 @@ struct CalibrationInstance {
   // Target PWM value for this calibration instance.
   float target_pwm;
   // Target speed for this calibration instance.
-  float target_speed;
+  int32_t target_speed;
   // Target angle for this calibration instance (when target_speed is 0).
   int32_t target_angle;
   // Whether the calibration is stable.
@@ -630,7 +630,7 @@ static inline void write_CalibrationInstance(uint8_t * buffer, CalibrationInstan
   offset += 4;
   write_float32(buffer + offset, value.target_pwm);;
   offset += 4;
-  write_float32(buffer + offset, value.target_speed);;
+  write_int32(buffer + offset, value.target_speed);;
   offset += 4;
   write_int32(buffer + offset, value.target_angle);;
   offset += 4;
@@ -672,7 +672,7 @@ static inline CalibrationInstance read_CalibrationInstance(uint8_t const* buffer
   offset += 4;
   result.target_pwm = read_float32(buffer + offset);
   offset += 4;
-  result.target_speed = read_float32(buffer + offset);
+  result.target_speed = read_int32(buffer + offset);
   offset += 4;
   result.target_angle = read_int32(buffer + offset);
   offset += 4;
@@ -717,11 +717,11 @@ struct DriveState {
   // PWM or current value to use for driving the motor open loop.
   float fast_pwm;
   // Open loop rotation speed.
-  float fast_speed;
+  int32_t fast_speed;
   // Slow speed PWM value.
   float slow_pwm;
   // Slow speed for the motor.
-  float slow_speed;
+  int32_t slow_speed;
 };
 
 static inline void write_DriveState(uint8_t * buffer, DriveState const& value) {
@@ -734,11 +734,11 @@ static inline void write_DriveState(uint8_t * buffer, DriveState const& value) {
   offset += 1;
   write_float32(buffer + offset, value.fast_pwm);;
   offset += 4;
-  write_float32(buffer + offset, value.fast_speed);;
+  write_int32(buffer + offset, value.fast_speed);;
   offset += 4;
   write_float32(buffer + offset, value.slow_pwm);;
   offset += 4;
-  write_float32(buffer + offset, value.slow_speed);;
+  write_int32(buffer + offset, value.slow_speed);;
   offset += 4;
 }
 static inline DriveState read_DriveState(uint8_t const* buffer) {
@@ -754,11 +754,11 @@ static inline DriveState read_DriveState(uint8_t const* buffer) {
   offset += 1;
   result.fast_pwm = read_float32(buffer + offset);
   offset += 4;
-  result.fast_speed = read_float32(buffer + offset);
+  result.fast_speed = read_int32(buffer + offset);
   offset += 4;
   result.slow_pwm = read_float32(buffer + offset);
   offset += 4;
-  result.slow_speed = read_float32(buffer + offset);
+  result.slow_speed = read_int32(buffer + offset);
   offset += 4;
   return result;
 }
@@ -835,14 +835,14 @@ static inline SetStateDriveBatteryPower read_SetStateDriveBatteryPower(uint8_t c
 }
 struct SetStateDriveSpeed {
   // Target angular speed for the motor; the driver will try to achieve this speed by adjusting the PWM commands.
-  float target_speed;
+  int32_t target_speed;
   // Time in pwm periods to drive the motor before stopping.
   uint32_t timeout;
 };
 
 static inline void write_SetStateDriveSpeed(uint8_t * buffer, SetStateDriveSpeed const& value) {
   size_t offset = 0;
-  write_float32(buffer + offset, value.target_speed);;
+  write_int32(buffer + offset, value.target_speed);;
   offset += 4;
   write_uint32(buffer + offset, value.timeout);;
   offset += 4;
@@ -852,7 +852,7 @@ static inline SetStateDriveSpeed read_SetStateDriveSpeed(uint8_t const* buffer) 
   
   SetStateDriveSpeed result;
   
-  result.target_speed = read_float32(buffer + offset);
+  result.target_speed = read_int32(buffer + offset);
   offset += 4;
   result.timeout = read_uint32(buffer + offset);
   offset += 4;
@@ -862,7 +862,7 @@ struct SetStateDriveTorqueSpeed {
   // Target current in the quadrature direction; the driver will try to achieve this current by adjusting the PWM commands.
   float target_current;
   // Target angular speed for the motor; the driver will try to achieve this speed by adjusting the PWM commands.
-  float target_speed;
+  int32_t target_speed;
   // Time in pwm periods to drive the motor before stopping.
   uint32_t timeout;
 };
@@ -871,7 +871,7 @@ static inline void write_SetStateDriveTorqueSpeed(uint8_t * buffer, SetStateDriv
   size_t offset = 0;
   write_float32(buffer + offset, value.target_current);;
   offset += 4;
-  write_float32(buffer + offset, value.target_speed);;
+  write_int32(buffer + offset, value.target_speed);;
   offset += 4;
   write_uint32(buffer + offset, value.timeout);;
   offset += 4;
@@ -883,7 +883,7 @@ static inline SetStateDriveTorqueSpeed read_SetStateDriveTorqueSpeed(uint8_t con
   
   result.target_current = read_float32(buffer + offset);
   offset += 4;
-  result.target_speed = read_float32(buffer + offset);
+  result.target_speed = read_int32(buffer + offset);
   offset += 4;
   result.timeout = read_uint32(buffer + offset);
   offset += 4;
@@ -897,7 +897,7 @@ struct SetStateSeekAngle {
   // Target current in the quadrature direction; the driver will try to achieve this current by adjusting the PWM commands.
   float target_current;
   // Target angular speed for the motor; the driver will try to achieve this speed by adjusting the PWM commands.
-  float target_speed;
+  int32_t target_speed;
   // Time in pwm periods to drive the motor before stopping.
   uint32_t timeout;
 };
@@ -910,7 +910,7 @@ static inline void write_SetStateSeekAngle(uint8_t * buffer, SetStateSeekAngle c
   offset += 4;
   write_float32(buffer + offset, value.target_current);;
   offset += 4;
-  write_float32(buffer + offset, value.target_speed);;
+  write_int32(buffer + offset, value.target_speed);;
   offset += 4;
   write_uint32(buffer + offset, value.timeout);;
   offset += 4;
@@ -926,7 +926,7 @@ static inline SetStateSeekAngle read_SetStateSeekAngle(uint8_t const* buffer) {
   offset += 4;
   result.target_current = read_float32(buffer + offset);
   offset += 4;
-  result.target_speed = read_float32(buffer + offset);
+  result.target_speed = read_int32(buffer + offset);
   offset += 4;
   result.timeout = read_uint32(buffer + offset);
   offset += 4;
@@ -979,12 +979,12 @@ struct CalibrationParameters {
   // Maximum PWM for calibration.
   float target_pwm_max;
   // Base speed (angular frequency) for the calibration probe.
-  float speed_base;
+  int32_t speed_base;
   // Multiplier for the calibration speed, by default it's set to an 2^(1/12) so we create a musical scale.
   // That is 12 semitones per octave. And we span a few octaves for the whole calibration sweep.
   float speed_multiplier;
   // Maximum speed for calibration.
-  float speed_max;
+  int32_t speed_max;
   // Because our parameters depend on the angle of excitation we must scale the gradients down when the speed
   // is low so we can average the gradients over a whole rotation. For speed of computation we need the inverse
   // of the nominal speed. At nominal speed the gradient learning rate multiplier is 1.
@@ -1037,11 +1037,11 @@ static inline void write_CalibrationParameters(uint8_t * buffer, CalibrationPara
   offset += 4;
   write_float32(buffer + offset, value.target_pwm_max);;
   offset += 4;
-  write_float32(buffer + offset, value.speed_base);;
+  write_int32(buffer + offset, value.speed_base);;
   offset += 4;
   write_float32(buffer + offset, value.speed_multiplier);;
   offset += 4;
-  write_float32(buffer + offset, value.speed_max);;
+  write_int32(buffer + offset, value.speed_max);;
   offset += 4;
   write_float32(buffer + offset, value.nominal_speed_inverse);;
   offset += 4;
@@ -1095,11 +1095,11 @@ static inline CalibrationParameters read_CalibrationParameters(uint8_t const* bu
   offset += 4;
   result.target_pwm_max = read_float32(buffer + offset);
   offset += 4;
-  result.speed_base = read_float32(buffer + offset);
+  result.speed_base = read_int32(buffer + offset);
   offset += 4;
   result.speed_multiplier = read_float32(buffer + offset);
   offset += 4;
-  result.speed_max = read_float32(buffer + offset);
+  result.speed_max = read_int32(buffer + offset);
   offset += 4;
   result.nominal_speed_inverse = read_float32(buffer + offset);
   offset += 4;

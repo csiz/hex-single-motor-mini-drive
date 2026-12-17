@@ -239,8 +239,8 @@ void ADC1_2_IRQHandler(void){
     const float sin_emf = get_sin(predicted_emf_current_angle);
     
     // Our equations seem to be better aligned to the drive voltage angle one and a half steps ahead.
-    const int32_t adjusted_fast_angle = readout.fast_angle - static_cast<int32_t>(0.5f * readout.fast_speed);
-    const int32_t adjusted_slow_angle = readout.slow_angle - static_cast<int32_t>(0.5f * readout.slow_speed);
+    const int32_t adjusted_fast_angle = readout.fast_angle - static_cast<int32_t>(readout.fast_speed) / 2;
+    const int32_t adjusted_slow_angle = readout.slow_angle - static_cast<int32_t>(readout.slow_speed) / 2;
 
     const int32_t absolute_slow_angle = readout.slow_current_angle + adjusted_slow_angle;
     const int32_t absolute_fast_angle = readout.fast_current_angle + adjusted_fast_angle;
@@ -497,8 +497,8 @@ void ADC1_2_IRQHandler(void){
         readout.fast_pwm * get_sin(readout.fast_angle) + readout.slow_pwm * get_sin(readout.slow_angle)
     }));
 
-    const int32_t motor_min = min_i32_no_branch(
-        min_i32_no_branch(
+    const int32_t motor_min = min(
+        min(
             motor_a, 
             motor_b), 
             motor_c);

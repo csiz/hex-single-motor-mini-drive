@@ -244,7 +244,7 @@ definitions:
         type: int32
         doc: Rotor magnetic angle that was used to calculate the readout.
       speed:
-        type: float32
+        type: int32
         doc: Best estimate for the rotor magnetic angular speed.
 
       x_current:
@@ -264,7 +264,7 @@ definitions:
         type: float32
         doc: PWM for open loop driving.
       fast_speed:
-        type: float32
+        type: int32
         doc: Speed of open loop driving for fast speeds where inductance and other effects are meaningful.
       fast_angle:
         type: int32
@@ -273,7 +273,7 @@ definitions:
         type: float32
         doc: Current active PWM value applied to the coils at a fixed angle.
       slow_speed:
-        type: float32
+        type: int32
         doc: Speed of the drive signal (must be slow enough that inductance is negligible).
       slow_angle:
         type: int32
@@ -294,7 +294,7 @@ definitions:
         type: int32
         doc: Angle of the current vector inducted by the EMF.
       emf_speed:
-        type: float32
+        type: int32
         doc: Angular speed of the EMF current vector.
       emf_angle_variance:
         type: float32
@@ -443,7 +443,7 @@ definitions:
         type: float32
         doc: Target PWM value for this calibration instance.
       target_speed:
-        type: float32
+        type: int32
         doc: Target speed for this calibration instance.
       target_angle:
         type: int32
@@ -510,13 +510,13 @@ definitions:
         type: float32
         doc: PWM or current value to use for driving the motor open loop.
       fast_speed:
-        type: float32
+        type: int32
         doc: Open loop rotation speed.
       slow_pwm:
         type: float32
         doc: Slow speed PWM value.
       slow_speed:
-        type: float32
+        type: int32
         doc: Slow speed for the motor.
           
   DriveSchedule:
@@ -545,7 +545,7 @@ definitions:
   SetStateDriveSpeed:
     struct:
       target_speed:
-        type: float32
+        type: int32
         doc: Target angular speed for the motor; the driver will try to achieve this speed by adjusting the PWM commands.
       timeout:
         type: uint32
@@ -557,7 +557,7 @@ definitions:
         type: float32
         doc: Target current in the quadrature direction; the driver will try to achieve this current by adjusting the PWM commands.
       target_speed:
-        type: float32
+        type: int32
         doc: Target angular speed for the motor; the driver will try to achieve this speed by adjusting the PWM commands.
       timeout:
         type: uint32
@@ -575,7 +575,7 @@ definitions:
         type: float32
         doc: Target current in the quadrature direction; the driver will try to achieve this current by adjusting the PWM commands.
       target_speed:
-        type: float32
+        type: int32
         doc: Target angular speed for the motor; the driver will try to achieve this speed by adjusting the PWM commands.
       timeout:
         type: uint32
@@ -675,7 +675,7 @@ definitions:
         doc: Maximum PWM for calibration.
 
       speed_base:
-        type: float32
+        type: int32
         doc: Base speed (angular frequency) for the calibration probe.
 
       speed_multiplier:
@@ -685,7 +685,7 @@ definitions:
           That is 12 semitones per octave. And we span a few octaves for the whole calibration sweep.
 
       speed_max:
-        type: float32
+        type: int32
         doc: Maximum speed for calibration.
       
       nominal_speed_inverse:
