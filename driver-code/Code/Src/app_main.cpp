@@ -107,20 +107,45 @@ static inline void control_mode_drive_schedule(hex_mini_drive::DriveSchedule con
 
 
 static inline void start_calibration_series() {
-  while(drive_state_queue.write_available() < 1) {/* block until space */};
+  // For the slow speed case we need to queue 2 commands, first jump to angle, then the static pwm.
+  if (calibration_instance.zero_speed) {
+    while(drive_state_queue.write_available() < 2) {/* block until space */};
+    drive_state_queue.write_at_offset(0, hex_mini_drive::DriveState{
+      .duration = 0,
+      .motor_flags = ENABLE_ALL_OUTPUTS,
+      .fast_speed = 0,
+      .slow_speed = calibration_instance.target_speed,
+    });
+    drive_state_queue.write_at_offset(1, hex_mini_drive::DriveState{
+      .duration = calibration_parameters.instance_duration,
+      .motor_flags = ENABLE_ALL_OUTPUTS,
+      .fast_pwm = 0,
+      .fast_speed = 0,
+      .slow_pwm = calibration_instance.target_pwm,
+      .slow_speed = 0,
+    });
+    drive_state_queue.mark_written(2);
 
-  drive_state_queue.write(hex_mini_drive::DriveState{
-    .duration = calibration_parameters.instance_duration,
-    .motor_flags = ENABLE_ALL_OUTPUTS,
-    .fast_pwm = calibration_instance.target_pwm,
-    .fast_speed = calibration_instance.target_speed,
-  });
+  // For the fast speed case we only queue one command and carry over the fast_angle.
+  } else {
+    while(drive_state_queue.write_available() < 1) {/* block until space */};
+  
+    drive_state_queue.write(hex_mini_drive::DriveState{
+      .duration = calibration_parameters.instance_duration,
+      .motor_flags = ENABLE_ALL_OUTPUTS,
+      .fast_pwm = calibration_instance.target_pwm,
+      .fast_speed = calibration_instance.target_speed,
+      .slow_pwm = 0,
+      .slow_speed = 0,
+    });
+  }
 }
 
 static inline void control_mode_calibrate_chirp(hex_mini_drive::Calibration const& active_calibration){
   calibration_instance = init_calibration_instance(
     calibration_parameters.target_pwm_base, 
-    calibration_parameters.speed_base
+    calibration_parameters.speed_base,
+    false
   );
   start_calibration_series();
   control_mode = ControlMode::CALIBRATE;
@@ -128,8 +153,9 @@ static inline void control_mode_calibrate_chirp(hex_mini_drive::Calibration cons
 
 static inline void control_mode_calibrate_static(hex_mini_drive::Calibration const& active_calibration){
   calibration_instance = init_calibration_instance(
-    calibration_parameters.target_pwm_base,
-    0.0f
+    1,
+    0,
+    true
   );
   start_calibration_series();
   control_mode = ControlMode::CALIBRATE;
@@ -419,13 +445,17 @@ static inline void finish_calibration_series(){
     .message_data = calibration_instance
   });
 
-  const bool zero_speed = calibration_instance.target_speed == 0.f;
-
-  if (zero_speed){
-    calibration_instance.target_pwm += calibration_parameters.target_pwm_increment;
+  if (calibration_instance.zero_speed){
+    calibration_instance.target_pwm += 1;
     // Finish calibration mode and return to idle when we have scanned through all target PWM values.
-    if (calibration_instance.target_pwm > calibration_parameters.target_pwm_max) {
-      return control_mode_idle();
+    if (calibration_instance.target_pwm > calibration_parameters.zero_speed_pwm_max) {
+      // Now we must rotate around the circle and drive from pwm 1 again.
+      calibration_instance.target_pwm = 1;
+      calibration_instance.target_speed += static_cast<int32_t>(calibration_parameters.zero_speed_angle_increment);
+      // We must've rotated all the way around if we end up within the first angle increment, including back at 0.
+      if ((calibration_instance.target_speed >= 0) and (calibration_instance.target_speed < calibration_parameters.zero_speed_angle_increment)){
+        return control_mode_idle();
+      }
     }
   } else {
     // Multiply speed so we go through a whole octave scale.
@@ -445,7 +475,8 @@ static inline void finish_calibration_series(){
 
   calibration_instance = init_calibration_instance(
     calibration_instance.target_pwm, 
-    calibration_instance.target_speed
+    calibration_instance.target_speed,
+    calibration_instance.zero_speed
   );
 
   start_calibration_series();

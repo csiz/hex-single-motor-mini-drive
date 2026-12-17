@@ -18,13 +18,14 @@ constexpr float multiplier_maximum = 10.f;
 
 static inline hex_mini_drive::CalibrationInstance init_calibration_instance(
   float target_pwm,
-  float target_speed
+  int32_t target_speed,
+  bool zero_speed
 ) {
   return hex_mini_drive::CalibrationInstance {
     .count = 0,
     .target_pwm = target_pwm,
     .target_speed = target_speed,
-    .stable = false,
+    .zero_speed = zero_speed,
     .resistance_excited = false,
     .inductance_excited = false,
     .hysteresis_excited = false,

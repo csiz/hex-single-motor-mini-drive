@@ -443,6 +443,8 @@ const hex_mini_drive::CalibrationParameters default_calibration_parameters = {
     .speed_multiplier = std::pow(2, 1.f / 12.f),
     .speed_max = angle_base / 12.f,
     .nominal_speed_inverse = 1.0f / (4.f * 110.f * angle_base / static_cast<float>(pwm_cycles_per_second)),
+    .zero_speed_angle_increment = sixth_circle,
+    .zero_speed_pwm_max = 32.f,
 };
 
 // The default control parameters should be set to reasonable values for any motor.

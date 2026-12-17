@@ -445,12 +445,9 @@ definitions:
       target_speed:
         type: int32
         doc: Target speed for this calibration instance.
-      target_angle:
-        type: int32
-        doc: Target angle for this calibration instance (when target_speed is 0).
-      stable:
+      zero_speed:
         type: uint8
-        doc: Whether the calibration is stable.
+        doc: Whether the calibration is static.
       resistance_excited:
         type: uint8
         doc: Whether resistance was excited.
@@ -695,7 +692,13 @@ definitions:
           is low so we can average the gradients over a whole rotation. For speed of computation we need the inverse
           of the nominal speed. At nominal speed the gradient learning rate multiplier is 1.
 
-
+      zero_speed_angle_increment:
+        type: int32
+        doc: Angle increment at zero speed.
+        
+      zero_speed_pwm_max:
+        type: float32
+        doc: Max PWM at zero speed.
 
   ControlParameters:
     doc: |

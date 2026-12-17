@@ -441,6 +441,7 @@ void ADC1_2_IRQHandler(void){
 
         // Special case 0 duration commands to mean jump to new angle (with 0 pwm though).
         if (drive_state.duration == 0) {
+            readout.duration_remaining = 1;
             readout.motor_flags = breaking_drive_state.motor_flags;
             readout.fast_pwm = breaking_drive_state.fast_pwm;
             readout.slow_pwm = breaking_drive_state.slow_pwm;
@@ -451,7 +452,7 @@ void ADC1_2_IRQHandler(void){
 
         // For all normal commands copy all drive state settings to the active readout.
         } else {
-            readout.duration_remaining = drive_state.duration;
+            readout.duration_remaining = drive_state.duration - 1;
             // TODO: maybe do something with drive_state.store_readouts?
             readout.motor_flags = drive_state.motor_flags;
             readout.fast_pwm = drive_state.fast_pwm;

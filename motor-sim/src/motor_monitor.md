@@ -1682,6 +1682,14 @@ const calibration_parameters_input = Object.fromEntries(
       label: "Nominal Speed Inverse",
       description: "Because our parameters depend on the angle of excitation we must scale the gradients down when the speed is low so we can average the gradients over a whole rotation. For speed of computation we need the inverse of the nominal speed. At nominal speed the gradient learning rate multiplier is 1."
     }],
+    ["zero_speed_angle_increment", {
+      label: "Zero Speed Angle Increment",
+      description: "Angle increment at zero speed."
+    }],
+    ["zero_speed_pwm_max", {
+      label: "Zero Speed PWM Max",
+      description: "Max PWM at zero speed."
+    }],
   ].map(([key, {label, description}]) => {
 
     let parameter_input = Inputs.number([], {
