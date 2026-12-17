@@ -243,7 +243,7 @@ definitions:
       predicted_angle:
         type: int32
         doc: Rotor magnetic angle that was used to calculate the readout.
-      rotor_speed:
+      speed:
         type: float32
         doc: Best estimate for the rotor magnetic angular speed.
 
@@ -259,20 +259,6 @@ definitions:
       average_current:
         type: float32
         doc: Slow average of the current magnitude.
-
-      drive_voltage_excited:
-        type: uint8
-        doc: Whether drive voltage was excited.
-      resistance_excited:
-        type: uint8
-        doc: Whether resistance was excited.
-      inductance_excited:
-        type: uint8
-        doc: Whether inductance was excited.
-      hysteresis_excited:
-        type: uint8
-        doc: Whether hysteresis was excited.
-
 
       fast_pwm:
         type: float32
@@ -395,9 +381,13 @@ definitions:
         type: float32
         doc: Estimated zero-current offset for the W phase.
 
-      resistance:
+      dc_resistance:
         type: float32
         doc: Estimated baseline resistance of the motor coils.
+
+      ac_resistance:
+        type: float32
+        doc: AC resistance of the motor coils.
 
       inductance:
         type: float32
@@ -409,7 +399,7 @@ definitions:
         type: float32
         doc: Estimated bias of the inductance due to magnetic saliency.
 
-      hysteresis_loss:
+      hysteresis_factor:
         type: float32
         doc: Iron loss coefficient.
 
@@ -455,6 +445,9 @@ definitions:
       target_speed:
         type: float32
         doc: Target speed for this calibration instance.
+      target_angle:
+        type: int32
+        doc: Target angle for this calibration instance (when target_speed is 0).
       stable:
         type: uint8
         doc: Whether the calibration is stable.
@@ -467,33 +460,18 @@ definitions:
       hysteresis_excited:
         type: uint8
         doc: Whether hysteresis was excited.
-      avg_square_voltage:
+      average_drive_voltage:
         type: float32
-        doc: Drive voltage squared used during this calibration instance.
-      avg_square_current:
+        doc: Drive voltage used during this calibration instance.
+      average_current:
         type: float32
         doc: Current magnitude squared during this calibration instance.
-      avg_square_error:
+      average_residual_variance:
         type: float32
         doc: Average squared error during this calibration instance.
       gradients_dot:
         type: float32
         doc: Dot product of gradients.
-      learning_rate_multiplier:
-        type: float32
-        doc: Multiplier for the learning rate.
-      learning_rate_cap:
-        type: float32
-        doc: Cap for the learning rate multiplier.
-      resistance_excitation_fraction:
-        type: float32
-        doc: Fraction of data points where current was high enough to meaningfully measure resistance.
-      inductance_excitation_fraction:
-        type: float32
-        doc: Fraction of data points where current change was high enough to measure inductance.
-      hysteresis_excitation_fraction:
-        type: float32
-        doc: Fraction of data points where hysteresis was excited.
       resistance:
         type: float32
         doc: Measured phase resistance.
@@ -506,12 +484,9 @@ definitions:
       saliency_angle:
         type: int32
         doc: Saliency angle for the inductance saliency effect.
-      hysteresis_loss:
+      hysteresis_factor:
         type: float32
         doc: Iron loss coefficient.
-      active_hysteresis_ki:
-        type: float32
-        doc: Learning rate for hysteresis.
       hysteresis_angle:
         type: int32
         doc: Angle for the iron loss effect.
@@ -522,12 +497,15 @@ definitions:
       The complete driver state, these values control the motor behaviour.
 
     struct:
-      motor_flags:
-        type: uint16
-        doc: Flags controlling the behavior of the motor drive.
       duration:
         type: uint16
         doc: Time in pwm periods to drive the motor before stopping.
+      store_readouts:
+        type: uint8
+        doc: Number of readouts to store.
+      motor_flags:
+        type: uint8
+        doc: Flags controlling the behavior of the motor drive.
       fast_pwm:
         type: float32
         doc: PWM or current value to use for driving the motor open loop.
@@ -643,10 +621,6 @@ definitions:
       hysteresis_ki:
         type: float32
         doc: Iron loss factor integral gain.
-      
-      angle_from_hysteresis_ki:
-        type: float32
-        doc: Iron loss angle influence.
 
       emf_ki:
         type: float32

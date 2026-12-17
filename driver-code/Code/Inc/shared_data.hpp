@@ -18,9 +18,6 @@ extern hex_mini_drive::Info info;
 // Calibration factors.
 extern hex_mini_drive::Calibration calibration;
 
-// Active learning rate for tight loop calibration.
-extern float active_learning_rate;
-
 // Calibration parameters in use.
 extern hex_mini_drive::CalibrationParameters calibration_parameters;
 

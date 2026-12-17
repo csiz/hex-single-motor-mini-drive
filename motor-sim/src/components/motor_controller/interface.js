@@ -66,7 +66,7 @@ export function parse_readout(bare_readout, previous_readout) {
   const angle = angle_units_to_radians(bare_readout.angle);
   const predicted_angle = angle_units_to_radians(bare_readout.predicted_angle);
   const angle_adjustment = normalize_radians(angle - predicted_angle);
-  const rotor_speed = speed_units_to_rotations_per_millisecond(bare_readout.rotor_speed);
+  const speed = speed_units_to_rotations_per_millisecond(bare_readout.speed);
 
   // Get the raw readout values.
 
@@ -74,12 +74,12 @@ export function parse_readout(bare_readout, previous_readout) {
   const average_current = bare_readout.average_current;
 
 
-  const fast_angle = angle_units_to_radians(bare_readout.fast_angle);
   const fast_pwm = bare_readout.fast_pwm;
   const fast_speed = speed_units_to_rotations_per_millisecond(bare_readout.fast_speed);
-  const slow_angle = angle_units_to_radians(bare_readout.slow_angle);
+  const fast_angle = angle_units_to_radians(bare_readout.fast_angle);
   const slow_pwm = bare_readout.slow_pwm;
   const slow_speed = speed_units_to_rotations_per_millisecond(bare_readout.slow_speed);
+  const slow_angle = angle_units_to_radians(bare_readout.slow_angle);
 
   const x_current = bare_readout.x_current;
   const y_current = bare_readout.y_current;
@@ -238,7 +238,7 @@ export function parse_readout(bare_readout, previous_readout) {
     angle,
     predicted_angle,
     angle_adjustment,
-    rotor_speed,
+    speed,
     rotations,
 
     // Readouts converted to physical dimensions
@@ -385,9 +385,9 @@ export function parse_calibration_instance(bare_calibration_instance){
   return {
     ...bare_calibration_instance,
     target_speed: speed_units_to_rotations_per_millisecond(bare_calibration_instance.target_speed),
-    avg_voltage: Math.sqrt(bare_calibration_instance.avg_square_voltage),
-    avg_current: Math.sqrt(bare_calibration_instance.avg_square_current),
-    avg_error: Math.sqrt(bare_calibration_instance.avg_square_error),
+    average_drive_voltage: bare_calibration_instance.average_drive_voltage,
+    average_current: bare_calibration_instance.average_current,
+    average_residual_stdev: Math.sqrt(bare_calibration_instance.average_residual_variance),
     gradients_dot: Math.sign(bare_calibration_instance.gradients_dot) * Math.sqrt(Math.abs(bare_calibration_instance.gradients_dot)),
     saliency_angle: angle_units_to_radians(bare_calibration_instance.saliency_angle),
     hysteresis_angle: angle_units_to_radians(bare_calibration_instance.hysteresis_angle),

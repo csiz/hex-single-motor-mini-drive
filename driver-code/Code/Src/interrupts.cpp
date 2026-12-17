@@ -179,7 +179,7 @@ void ADC1_2_IRQHandler(void){
     // Predict the position; keeping track of fractional angles at the same resolution as
     // the speed. By our definition the time unit is 1 per cycle; so the angle spanned by 
     // the rotor is exactly the angular speed.
-    readout.predicted_angle = readout.angle + static_cast<int32_t>(readout.rotor_speed);
+    readout.predicted_angle = readout.angle + static_cast<int32_t>(readout.speed);
 
     // Current angle calculation
     // -------------------------
@@ -433,8 +433,8 @@ void ADC1_2_IRQHandler(void){
     readout.angle = readout.predicted_angle + angle_adjustment;
 
     // Calculate the rotor speed as a low pass of the detected emf speed., but decay to 0 on loss of EMF certainty.
-    readout.rotor_speed = ewma(
-        readout.rotor_speed,
+    readout.speed = ewma(
+        readout.speed,
         emf_fix * readout.emf_speed,
         calibration_parameters.angle_from_emf_ki
     );
@@ -454,29 +454,6 @@ void ADC1_2_IRQHandler(void){
         (emf_detected << emf_detected_bit_offset) |
         (emf_angle_fix << emf_angle_fix_bit_offset)
     );
-
-    // Update calibration parameters
-    // -----------------------------
-    // 
-    // Yes, we do it in the tight loop so we don't have to recalulate in the main loop later.
-
-    // Because our best source of voltage information is the drive_voltage we also need to make sure
-    // we are driving with enough power to get any information.
-    // 
-    // Because our best source of voltage information is the drive_voltage we also need to make sure
-    // we are driving with enough power to get any information.
-    readout.drive_voltage_excited = (readout.fast_pwm != 0) | (readout.slow_pwm != 0);
-
-    const bool enable_learning = readout.drive_voltage_excited & (not emf_fix);
-    
-    // Note we don't scale the angle updates by the variable learning_rate_multiplier.
-    
-    readout.resistance_excited = enable_learning & current_detected;
-
-    // Note that if inductance_saliency is greater than inductance, total inductance can go negative, whatever that means.
-    // This usually happens when the motor is being super noisy and has to be held down, so it's clearly an error from emf,
-    // but I do not know how to combine the calibration terms to extract a meaningful value from them in that case.
-
 
     // Calculate and set motor outputs!!
     // ---------------------------------

@@ -604,7 +604,7 @@ function get_average_position(){
 
   return Math.round(d3.mean(valid_ports, ({data}) => {
     const last_readout = _.last(data);
-    return last_readout.rotations + last_readout.rotor_speed / 360 * shared_prediction_millis;
+    return last_readout.rotations + last_readout.speed / 360 * shared_prediction_millis;
   }));
 }
 
@@ -975,7 +975,7 @@ const plot_speed = plot_lines({
   x_label: "Time (ms)",
   y_label: "Angular Speed (rotations/ms)",
   channels: [
-    {y: "rotor_speed", label: "Magnet Angular Speed", color: colors_categories[0]},
+    {y: "speed", label: "Magnet Angular Speed", color: colors_categories[0]},
     {y: "fast_speed", label: "Fast PWM Speed", color: colors_categories[1]},
     {y: "emf_speed", label: "EMF Current Angular Speed", color: colors_categories[2]},
     {y: (d) => d.emf_angle_fix ? d.emf_speed_stdev : null, label: "EMF Speed stdev", color: colors_categories[3]},
@@ -1137,7 +1137,6 @@ const plot_motor_values = plot_lines({
   channels: [
     {y: "readout_number_diff", label: "Readout Number Diff", color: colors_categories[0]},
     {y: "rotations", label: "Rotations", color: colors_categories[1]},
-    {y: "learning_rate_multiplier", label: "Learning Rate Multiplier", color: colors_categories[9]},
   ],
   curve,
 });
@@ -1165,7 +1164,7 @@ const plot_inductance_calibration = plot_lines({
   channels: [
     {y: "inductance", label: "Phase Inductance", color: colors.v},
     {y: "inductance_saliency", label: "Inductance Saliency", color: colors.w},
-    {y: "hysteresis_loss", label: "Hysteresis Loss", color: colors.w},
+    {y: "hysteresis_factor", label: "Hysteresis Loss", color: colors.w},
   ],
   curve,
 });
@@ -1369,9 +1368,9 @@ const calibration_parameters = {
     label: "W Current Zero", 
     description: `The zero-current offset for the W phase.`
   },
-  resistance: {
+  ac_resistance: {
     label: "Resistance", 
-    description: `The resistance of average phase coil.`
+    description: `The AC resistance of the phase coil.`
   },
   dc_resistance: {
     label: "DC Resistance", 
@@ -1381,7 +1380,7 @@ const calibration_parameters = {
     label: "Inductance Saliency", 
     description: `The saliency of the motor's phase inductance.`
   },
-  hysteresis_loss: {
+  hysteresis_factor: {
     label: "Hysteresis Loss", 
     description: `The hysteresis loss from eddy currents.`
   },
@@ -1496,7 +1495,7 @@ const calibration_series_inductance_plot = plot_lines({
   channels: [
     {y: (d) => (d.inductance_excited > 0) ? d.inductance : null, label: "Phase Inductance", color: colors_categories[2]},
     {y: (d) => (d.inductance_excited > 0) ? d.inductance_saliency : null, label: "Inductance Saliency", color: colors_categories[4]},
-    {y: (d) => (d.hysteresis_excited > 0) ? d.hysteresis_loss : null, label: "Hysteresis Loss", color: colors_categories[6]},
+    {y: (d) => (d.hysteresis_excited > 0) ? d.hysteresis_factor : null, label: "Hysteresis Loss", color: colors_categories[6]},
 
   ],
   default_draw: draw_circles_of_size(function(d) { return 2 * Math.sqrt(d.target_pwm / 64.0); }),
@@ -1528,12 +1527,13 @@ const calibration_series_stats_plot = plot_lines({
   x_label: "Probing Frequency",
   y_label: "Value",
   channels: [
-    {y: "resistance_excitation_fraction", label: "Resistance Excited f", color: colors_categories[3]},
-    {y: "inductance_excitation_fraction", label: "Inductance Excited f", color: colors_categories[4]},
-    {y: "hysteresis_excitation_fraction", label: "Hysteresis Excited f", color: colors_categories[5]},
-    {y: "avg_current", label: "Avg Current", color: colors_categories[4]},
-    {y: "avg_voltage", label: "Avg Drive Voltage", color: colors_categories[5]},
-    {y: "avg_error", label: "Avg Error", color: colors_categories[6]},
+    {y: "stable", label: "Stable", color: colors_categories[2]},
+    {y: "resistance_excited", label: "Resistance Excited", color: colors_categories[3]},
+    {y: "inductance_excited", label: "Inductance Excited", color: colors_categories[4]},
+    {y: "hysteresis_excited", label: "Hysteresis Excited", color: colors_categories[5]},
+    {y: "average_current", label: "Avg Current", color: colors_categories[4]},
+    {y: "average_drive_voltage", label: "Avg Drive Voltage", color: colors_categories[5]},
+    {y: "average_residual_stdev", label: "Avg Error", color: colors_categories[6]},
   ],
   default_draw: draw_circles_of_size(function(d) { return 2 * Math.sqrt(d.target_pwm / 64.0); }),
 });
@@ -1548,9 +1548,9 @@ const calibration_series_static_resistance_plot = plot_lines({
   y_label: "Calibration Parameters",
   channels: [
     {y: "resistance", label: "Phase Resistance", color: colors_categories[0]},
-    {y: "avg_current", label: "Avg Current", color: colors_categories[4]},
-    {y: "avg_voltage", label: "Avg Drive Voltage", color: colors_categories[5]},
-    {y: "avg_error", label: "Avg Error", color: colors_categories[6]},
+    {y: "average_current", label: "Avg Current", color: colors_categories[4]},
+    {y: "average_drive_voltage", label: "Avg Drive Voltage", color: colors_categories[5]},
+    {y: "average_residual_stdev", label: "Avg Error", color: colors_categories[6]},
   ],
   default_draw: draw_circles_of_size(function(d) { return 2; }),
 });
@@ -1578,9 +1578,9 @@ let active_calibration_parameters_table =  Mutable("...");
 
 const calibration_parameters_input = Object.fromEntries(
   [
-    ["current_variance", {
-      label: "Current Variance",
-      description: "The measurement noise for the resistance current sensing, values under this threshold are likely 0."
+    ["current_stdev", {
+      label: "Current Noise",
+      description: "The measurement noise for current sensing, values under this threshold are likely 0."
     }],
     ["current_offset_maximum", {
       label: "Current Offset Maximum",
@@ -1613,10 +1613,6 @@ const calibration_parameters_input = Object.fromEntries(
     ["hysteresis_ki", {
       label: "Hysteresis KI",
       description: "Integral gain for hysteresis loss."
-    }],
-    ["angle_from_hysteresis_ki", {
-      label: "Angle from Hysteresis KI",
-      description: "Integral gain for angle from hysteresis."
     }],
     ["emf_ki", {
       label: "Eddy Resistance KI",

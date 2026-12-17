@@ -119,8 +119,8 @@ static inline void start_calibration_series() {
   while(drive_state_queue.write_available() < 1) {/* block until space */};
 
   drive_state_queue.write(hex_mini_drive::DriveState{
-    .motor_flags = ENABLE_ALL_OUTPUTS,
     .duration = calibration_parameters.instance_duration,
+    .motor_flags = ENABLE_ALL_OUTPUTS,
     .fast_pwm = calibration_instance.target_pwm,
     .fast_speed = calibration_instance.target_speed,
   });
@@ -469,14 +469,6 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
   angle = readout.angle;
   slow_angle = readout.slow_angle;
 
-  // TODO: redo the saliency angle adjustments (we might wanna do this in the drive loop i reckon, and leave the rest of the calibration logic here).
-  // // Accumulate angle adjustments and send over until we reduce the saliency_angle_offset to 0.
-  // const int32_t pending_adjustment = (info.saliency_angle_offset / 2) * control_parameters.angle_from_saliency_ki;
-
-  // if (set_angle_adjustment(pending_adjustment)) {
-  //   info.saliency_angle_offset -= 2 * pending_adjustment;
-  // }
-
   // Update control
   // --------------
 
@@ -487,8 +479,6 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
   switch(control_mode) {
     // Do nothing while in IDLE mode.
     case ControlMode::IDLE: {
-      active_learning_rate = 0;
-
       // Only track the zero offset while there is no noticeable current being measured.
       if (not emf_detected) {
         const auto currents = abc_transform(
@@ -511,12 +501,10 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
         );
       }
       break;
-    } 
+    }
     
     // Switch back to idle when the drive schedule has completed.
     case ControlMode::DRIVE_SCHEDULE: {
-      active_learning_rate = 0.1f;
-
       if (not drive_state_queue.read_available()) control_mode = ControlMode::IDLE;
       break;
     }
@@ -529,7 +517,7 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
     case ControlMode::CALIBRATE: {
       if (
         not drive_state_queue.read_available() or 
-        calibrate_from_readout(readout, active_learning_rate)
+        calibrate_from_readout(readout)
       ) {
         finish_calibration_series();
       }

@@ -354,23 +354,7 @@ constexpr float min_speed_constant_sq = square(min_speed_constant);
 // PWM settings, even if the PWM signal itself is fairly accurate.
 
 // Noise level of the current measurements, in current units.
-constexpr float current_measurement_stdev = 8 * adc_to_current_units;
-
-// The difference between current measurements is noisier.
-constexpr float current_diff_measurement_stdev = 16 * adc_to_current_units;
-
-// Precomputed conversion for inductance noise. Units of voltage per current (difference) per time step.
-constexpr float inductance_measurement_stdev = current_diff_measurement_stdev * current_diff_to_voltage_units;
-
-constexpr float hysteresis_stdev = 16 * current_measurement_stdev * inductance_measurement_stdev;
-
-// The noise of our applied voltage is a few units from the maximum we can use.
-constexpr float voltage_output_stdev = 2.f * nominal_vcc_voltage * half_pwm_base_inverse;
-
-constexpr float voltage_output_stdev_inverse = 1.0f / voltage_output_stdev;
-
-constexpr float voltage_error_to_angle_units_scaling = radians_to_angle_units * voltage_output_stdev_inverse;
-
+constexpr float current_measurement_stdev = 6 * adc_to_current_units;
 
 // Driver state
 // ------------
@@ -389,8 +373,9 @@ const uint8_t DISABLE_ALL_OUTPUTS = 0;
 
 // Driver state for safely breaking the motor.
 const hex_mini_drive::DriveState breaking_drive_state = {
-    .motor_flags = ENABLE_ALL_OUTPUTS,
     .duration = 0,
+    .store_readouts = 0,
+    .motor_flags = ENABLE_ALL_OUTPUTS,
     .fast_pwm = 0.f,
     .fast_speed = 0.f,
     .slow_pwm = 0.f,
@@ -416,11 +401,12 @@ const hex_mini_drive::Calibration default_calibration = {
     .v_current_zero = 0.0f,
     .w_current_zero = 0.0f,
     // Underestimate resistance.
-    .resistance = minimum_resistance,
+    .dc_resistance = minimum_resistance,
+    .ac_resistance = minimum_resistance,
     // Underestimate inductance.
     .inductance = minimum_inductance,
     .inductance_saliency = minimum_inductance_saliency,
-    .hysteresis_loss = minimum_hysteresis_loss,
+    .hysteresis_factor = minimum_hysteresis_loss,
     .eddy_resistance = 0.f,
 };
 
@@ -429,15 +415,14 @@ const hex_mini_drive::CalibrationParameters default_calibration_parameters = {
     .current_offset_maximum = 16 * adc_to_current_units,
     .zero_current_ki = std::pow(2, -16),
     .variance_ki = std::pow(2, -4),
-    .ac_resistance_ki = std::pow(2, -4),
+    .ac_resistance_ki = std::pow(2, -6),
     .dc_resistance_ki = std::pow(2, -8),
     .saliency_ki = std::pow(2, -6),
     .angle_from_saliency_ki = std::pow(2, -4),
     .hysteresis_ki = std::pow(2, -8),
-    .angle_from_hysteresis_ki = std::pow(2, -6),
     .emf_ki = std::pow(2, -6),
     .emf_speed_ki = std::pow(2, -6),
-    .angle_from_emf_ki = std::pow(2, -5),
+    .angle_from_emf_ki = std::pow(2, -4),
     .emf_detected_threshold = 4.0f,
     .emf_angle_fix_threshold = square(quarter_circle / 3),
     .motor_constant_ki = std::pow(2, -10),

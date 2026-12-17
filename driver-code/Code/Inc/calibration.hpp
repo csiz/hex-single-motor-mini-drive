@@ -28,20 +28,15 @@ static inline hex_mini_drive::CalibrationInstance init_calibration_instance(
     .resistance_excited = false,
     .inductance_excited = false,
     .hysteresis_excited = false,
-    .avg_square_voltage = 0.f,
-    .avg_square_current = 0.f,
-    .avg_square_error = 0.f,
+    .average_drive_voltage = 0.f,
+    .average_current = 0.f,
+    .average_residual_variance = 0.f,
     .gradients_dot = 0.f,
-    .learning_rate_multiplier = 1.f,
-    .learning_rate_cap = multiplier_maximum,
-    .resistance_excitation_fraction = 0.f,
-    .inductance_excitation_fraction = 0.f,
-    .hysteresis_excitation_fraction = 0.f,
   };
 }
 
 // Update calibration from readout and return whether the series should end.
-static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout, float & active_learning_rate ) {
+static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout) {
   // Calibration checks
   // ------------------
   // 
@@ -73,47 +68,62 @@ static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout
 
   
   // From now on we are definitely calibrating.
+
+  // Calculate statistics
+  // --------------------
   calibration_instance.count += 1;
+
+  const float pwm_to_voltage = readout.vcc_voltage * pwm_base_inverse * sin_120;
+
+  calibration_instance.average_drive_voltage = ewma(
+    calibration_instance.average_drive_voltage,
+    (readout.fast_pwm + readout.slow_pwm) * pwm_to_voltage,
+    calibration_parameters.stats_ki
+  );
   
+  calibration_instance.average_current = ewma(
+    calibration_instance.average_current,
+    readout.average_current,
+    calibration_parameters.stats_ki
+  );
+
+  calibration_instance.average_residual_variance = ewma(
+    calibration_instance.average_residual_variance,
+    readout.residual_variance,
+    calibration_parameters.stats_ki
+  );
+
+  
+  // // Update calibration parameters
+  // // -----------------------------
+
+  // // Because our best source of voltage information is the drive_voltage we also need to make sure
+  // // we are driving with enough power to get any information.
+  // // 
+  // // Because our best source of voltage information is the drive_voltage we also need to make sure
+  // // we are driving with enough power to get any information.
+  // readout.drive_voltage_excited = (readout.fast_pwm != 0) | (readout.slow_pwm != 0);
+
+  // const bool enable_learning = readout.drive_voltage_excited & (not emf_fix);
+  
+  // // Note we don't scale the angle updates by the variable learning_rate_multiplier.
+  
+  // readout.resistance_excited = enable_learning & current_detected;
+
+  // // Note that if inductance_saliency is greater than inductance, total inductance can go negative, whatever that means.
+  // // This usually happens when the motor is being super noisy and has to be held down, so it's clearly an error from emf,
+  // // but I do not know how to combine the calibration terms to extract a meaningful value from them in that case.
+
+
   // const bool zero_speed = calibration_instance.target_speed == 0.0f;
 
   // TODO: what to do about the checks, we can't edit the interrupt readout.
-  // if(not std::isfinite(calibration_instance.resistance) or calibration_instance.resistance < minimum_resistance) {
-  //   calibration_instance.resistance = minimum_resistance;
+  // if(not std::isfinite(calibration_instance.resistance) {
+  //   ...
   // }
-  // if(not std::isfinite(calibration_instance.inductance) or calibration_instance.inductance < minimum_inductance) {
-  //   calibration_instance.inductance = minimum_inductance;
-  // }
-  // if(not std::isfinite(calibration_instance.inductance_saliency) or calibration_instance.inductance_saliency < minimum_inductance_saliency) {
-  //   calibration_instance.inductance_saliency = minimum_inductance_saliency;
-  // }
-  // if(not std::isfinite(calibration_instance.hysteresis_loss) or calibration_instance.hysteresis_loss < minimum_hysteresis_loss) {
-  //   calibration_instance.hysteresis_loss = minimum_hysteresis_loss;
-  // }
-
-  // const float drive_voltage_square = square(readout.x_drive_voltage) + square(readout.y_drive_voltage);
-  // calibration_instance.avg_square_voltage += (drive_voltage_square - calibration_instance.avg_square_voltage) * calibration_parameters.stats_ki;
-
-  
-  calibration_instance.avg_square_current += (square_current - calibration_instance.avg_square_current) * calibration_parameters.stats_ki;
-
-  // const float square_voltage_error = square(readout.x_voltage_error) + square(readout.y_voltage_error);
-  // The error is evolving during the optimization, we want to store the end-ish value after we've optimized our parameters.
-  // calibration_instance.avg_square_error += (square_voltage_error - calibration_instance.avg_square_error) * calibration_parameters.stats_ki;
 
 
   // Count how often we see enough current to meaningfully calibrate resistance (we still have to do it, but we mark it as uncertain).
-  calibration_instance.resistance_excitation_fraction += (readout.resistance_excited - calibration_instance.resistance_excitation_fraction) * calibration_parameters.stats_ki;
-
-  // const float square_inductance = (square(readout.x_current_diff) + square(readout.y_current_diff)) * current_diff_to_voltage_units_square;
-
-  // Also track inductance excitation.
-  calibration_instance.inductance_excitation_fraction += (readout.inductance_excited - calibration_instance.inductance_excitation_fraction) * calibration_parameters.stats_ki;
-  
-  // const float square_hysteresis = square_current * square_inductance * hysteresis_conversion_square;
-  
-  calibration_instance.hysteresis_excitation_fraction += (readout.hysteresis_excited - calibration_instance.hysteresis_excitation_fraction) * calibration_parameters.stats_ki;
-
 
 
   // Keep track of total unexplained variance.
