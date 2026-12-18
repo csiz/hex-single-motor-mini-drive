@@ -414,6 +414,10 @@ const hex_mini_drive::Calibration default_calibration = {
     .inductance_saliency = minimum_inductance_saliency,
     .hysteresis_factor = minimum_hysteresis_loss,
     .eddy_resistance = 0.f,
+    .u_pwm_offset = 11,
+    .v_pwm_offset = 11,
+    .w_pwm_offset = 11,
+    .negative_pwm_offset = -6,
 };
 
 const hex_mini_drive::CalibrationParameters default_calibration_parameters = {
@@ -444,6 +448,7 @@ const hex_mini_drive::CalibrationParameters default_calibration_parameters = {
     .speed_max = angle_base / 12.f,
     .nominal_speed_inverse = 1.0f / (4.f * 110.f * angle_base / static_cast<float>(pwm_cycles_per_second)),
     .zero_speed_angle_increment = sixth_circle,
+    .zero_speed_pwm_base = 0.f,
     .zero_speed_pwm_max = 32.f,
 };
 

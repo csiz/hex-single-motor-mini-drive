@@ -11,6 +11,7 @@ import {
   speed_units_to_rotations_per_millisecond,
   rotations_per_millisecond_to_radians_per_cycle,
   parse_state_flags, get_hall_sector,
+  sin_120, two_thirds_sin_120,
 } from './constants.js';
 
 import {normalize_radians} from './angular_math.js';
@@ -130,9 +131,9 @@ export function parse_readout(bare_readout, previous_readout) {
   // Derive the PWM duty cycles given the VCC voltage. (Done this way to avoid duplicating calculations
   // on the microcontroller.)
   const min_drive_voltage = Math.min(u_drive_voltage, v_drive_voltage, w_drive_voltage);
-  const u_pwm = (u_drive_voltage - min_drive_voltage) / vcc_voltage * PWM_BASE;
-  const v_pwm = (v_drive_voltage - min_drive_voltage) / vcc_voltage * PWM_BASE;
-  const w_pwm = (w_drive_voltage - min_drive_voltage) / vcc_voltage * PWM_BASE;
+  const u_pwm = (u_drive_voltage - min_drive_voltage) / vcc_voltage * PWM_BASE * two_thirds_sin_120;
+  const v_pwm = (v_drive_voltage - min_drive_voltage) / vcc_voltage * PWM_BASE * two_thirds_sin_120;
+  const w_pwm = (w_drive_voltage - min_drive_voltage) / vcc_voltage * PWM_BASE * two_thirds_sin_120;
 
 
   const emf_current_angle_offset = normalize_radians(emf_current_angle - predicted_angle);
@@ -364,21 +365,11 @@ export function parse_info(bare_info) {
 }
 
 export function parse_calibration(bare_calibration) {
-  return {
-    ...bare_calibration,
-    u_current_zero: bare_calibration.u_current_zero,
-    v_current_zero: bare_calibration.v_current_zero,
-    w_current_zero: bare_calibration.w_current_zero,
-  };
+  return bare_calibration;
 } 
 
 export function make_calibration(calibration){
-  return {
-    ...calibration,
-    u_current_zero: calibration.u_current_zero,
-    v_current_zero: calibration.v_current_zero,
-    w_current_zero: calibration.w_current_zero,
-  };
+  return calibration;
 }
 
 export function parse_calibration_instance(bare_calibration_instance){

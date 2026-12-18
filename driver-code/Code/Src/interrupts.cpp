@@ -482,33 +482,36 @@ void ADC1_2_IRQHandler(void){
     // And dual drive the slow tractor current at the slow speed (which is probably 0).
     readout.slow_angle += static_cast<int32_t>(readout.slow_speed);
 
+    // Compute the summed PWM values in DQ0 coordinates then transform to ABC for the actual values we put on the motor.
     const auto [motor_a, motor_b, motor_c] = triple_int_cast(abc_transform({
-        readout.fast_pwm * get_cos(readout.fast_angle) + readout.slow_pwm * get_cos(readout.slow_angle),
-        readout.fast_pwm * get_sin(readout.fast_angle) + readout.slow_pwm * get_sin(readout.slow_angle)
+        readout.fast_pwm * get_cos(readout.fast_angle) + readout.slow_pwm  * get_cos(readout.slow_angle),
+        readout.fast_pwm * get_sin(readout.fast_angle) + readout.slow_pwm  * get_sin(readout.slow_angle)
     }));
+    
+    // The outputs are in the ABC frame sum to 0, therefore some of them are negative. We need to find
+    // the baseline value to set it as ground. The other values will then be relative to the ground phase.
+    const int32_t motor_min = min(motor_a, motor_b, motor_c);
+    
 
-    const int32_t motor_min = min(
-        min(
-            motor_a, 
-            motor_b), 
-            motor_c);
-
-    // Calculate and store desired motor pwm;
+    // Calculate the compensated motor outputs.
+    // 
+    // First we set the 0 point, then we add the bias and dead-time compensation offsets.
+    // The HIGH side MOSFETs turn on at a minimum PWM duty cycle because of the dead-time
+    // protection logic on the H-bridge driver IC. We need to add this bias so our voltage
+    // commands appear linear at low duty cycles. However, the dead-time is exacerbated
+    // when current is driven towards the motor and aleviated when current is received
+    // from the motor. Basing the compensation on the measured current turned out to be
+    // too noisy, so instead we guess which PWM phase will receive current based on
+    // whether they are negative in the ABC frame and partially drop the offset.
     const MotorOutputs motor_outputs = {
-        motor_a - motor_min,
-        motor_b - motor_min,
-        motor_c - motor_min
+        motor_a - motor_min + calibration.u_pwm_offset + clip_to(calibration.negative_pwm_offset, 0, motor_a),
+        motor_b - motor_min + calibration.v_pwm_offset + clip_to(calibration.negative_pwm_offset, 0, motor_b),
+        motor_c - motor_min + calibration.w_pwm_offset + clip_to(calibration.negative_pwm_offset, 0, motor_c)
     };
 
     // Send the command to the timer compare registers. Set the registers close to when cycle_end_tick 
     // is set so we can properly track the value for the next cycle. There's a half cycle delay if
     // we set the output registers too late in the cycle.
-    // 
-    // ! We do not need to compensate for the turn on delay on each motor phase. The MOSFETs switch
-    // proportionally to the PWM frequency even at very low values. Very reliable!
-    // 
-    // Also note that we want to write all zeroes when the motor is actually breaking so we don't
-    // drain extra power trying to half-switch the mosfets for a tiny amount of time.
     set_motor_outputs(motor_outputs);
 
     // Enable phases based on the motor_flags settings.

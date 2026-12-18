@@ -1392,6 +1392,22 @@ const calibration_parameters = {
     label: "Motor Constant", 
     description: `The motor constant, which relates torque and current, or speed and emf.`
   },
+  u_pwm_offset: {
+    label: "U PWM Offset",
+    description: `U phase PWM value when the MOSFET starts conducting linearly.`
+  },
+  v_pwm_offset: {
+    label: "V PWM Offset",
+    description: `V phase PWM value when the MOSFET starts conducting linearly.`
+  },
+  w_pwm_offset: {
+    label: "W PWM Offset",
+    description: `W phase PWM value when the MOSFET starts conducting linearly.`
+  },
+  negative_pwm_offset: {
+    label: "Negative PWM Compensation",
+    description: `Offset reduction for phases that receive negative current.`
+  },
 }
 
 const calibration_input = Object.fromEntries(
@@ -1685,6 +1701,10 @@ const calibration_parameters_input = Object.fromEntries(
     ["zero_speed_angle_increment", {
       label: "Zero Speed Angle Increment",
       description: "Angle increment at zero speed."
+    }],
+    ["zero_speed_pwm_base", {
+      label: "Zero Speed PWM Base",
+      description: "Base PWM at zero speed (we need to start around 0.1f to avoid rounding errors)."
     }],
     ["zero_speed_pwm_max", {
       label: "Zero Speed PWM Max",

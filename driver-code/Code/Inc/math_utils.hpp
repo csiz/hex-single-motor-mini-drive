@@ -21,6 +21,10 @@ static inline constexpr int32_t min(int32_t a, int32_t b){
     return a < b ? a : b;
 }
 
+static inline constexpr int32_t min(int32_t a, int32_t b, int32_t c){
+    return min(min(a, b), c);
+}
+
 // Get the smaller between two numbers.
 static inline constexpr uint32_t min(uint32_t a, uint32_t b){
     return a < b ? a : b;

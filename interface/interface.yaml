@@ -412,24 +412,18 @@ definitions:
         doc: The motor constant (although it may not be constant) that relates the EMF voltage to the angular speed.
 
       u_pwm_offset:
-        type: float32
+        type: uint32
         doc: U phase PWM value when the MOSFET starts conducting linearly.
-
       v_pwm_offset:
-        type: float32
+        type: uint32
         doc: V phase PWM value when the MOSFET starts conducting linearly.
-
       w_pwm_offset:
-        type: float32
+        type: uint32
         doc: W phase PWM value when the MOSFET starts conducting linearly.
+      negative_pwm_offset:
+        type: int32
+        doc: Offset reduction for phases that receive negative current.
 
-      temperature_coefficient:
-        type: float32
-        doc: Temperature coefficient for the motor.
-
-      temperature_timescale:
-        type: float32
-        doc: Timescale for temperature changes.
 
 
   CalibrationInstance:
@@ -695,7 +689,9 @@ definitions:
       zero_speed_angle_increment:
         type: int32
         doc: Angle increment at zero speed.
-        
+      zero_speed_pwm_base:
+        type: float32
+        doc: Base PWM at zero speed (we need to start around 0.1f to avoid rounding errors).
       zero_speed_pwm_max:
         type: float32
         doc: Max PWM at zero speed.

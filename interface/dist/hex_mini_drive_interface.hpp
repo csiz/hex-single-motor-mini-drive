@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.277.0";
+constexpr char const* VERSION_STRING = "0.282.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -503,15 +503,13 @@ struct Calibration {
   // The motor constant (although it may not be constant) that relates the EMF voltage to the angular speed.
   float motor_constant;
   // U phase PWM value when the MOSFET starts conducting linearly.
-  float u_pwm_offset;
+  uint32_t u_pwm_offset;
   // V phase PWM value when the MOSFET starts conducting linearly.
-  float v_pwm_offset;
+  uint32_t v_pwm_offset;
   // W phase PWM value when the MOSFET starts conducting linearly.
-  float w_pwm_offset;
-  // Temperature coefficient for the motor.
-  float temperature_coefficient;
-  // Timescale for temperature changes.
-  float temperature_timescale;
+  uint32_t w_pwm_offset;
+  // Offset reduction for phases that receive negative current.
+  int32_t negative_pwm_offset;
 };
 
 static inline void write_Calibration(uint8_t * buffer, Calibration const& value) {
@@ -536,15 +534,13 @@ static inline void write_Calibration(uint8_t * buffer, Calibration const& value)
   offset += 4;
   write_float32(buffer + offset, value.motor_constant);;
   offset += 4;
-  write_float32(buffer + offset, value.u_pwm_offset);;
+  write_uint32(buffer + offset, value.u_pwm_offset);;
   offset += 4;
-  write_float32(buffer + offset, value.v_pwm_offset);;
+  write_uint32(buffer + offset, value.v_pwm_offset);;
   offset += 4;
-  write_float32(buffer + offset, value.w_pwm_offset);;
+  write_uint32(buffer + offset, value.w_pwm_offset);;
   offset += 4;
-  write_float32(buffer + offset, value.temperature_coefficient);;
-  offset += 4;
-  write_float32(buffer + offset, value.temperature_timescale);;
+  write_int32(buffer + offset, value.negative_pwm_offset);;
   offset += 4;
 }
 static inline Calibration read_Calibration(uint8_t const* buffer) {
@@ -572,15 +568,13 @@ static inline Calibration read_Calibration(uint8_t const* buffer) {
   offset += 4;
   result.motor_constant = read_float32(buffer + offset);
   offset += 4;
-  result.u_pwm_offset = read_float32(buffer + offset);
+  result.u_pwm_offset = read_uint32(buffer + offset);
   offset += 4;
-  result.v_pwm_offset = read_float32(buffer + offset);
+  result.v_pwm_offset = read_uint32(buffer + offset);
   offset += 4;
-  result.w_pwm_offset = read_float32(buffer + offset);
+  result.w_pwm_offset = read_uint32(buffer + offset);
   offset += 4;
-  result.temperature_coefficient = read_float32(buffer + offset);
-  offset += 4;
-  result.temperature_timescale = read_float32(buffer + offset);
+  result.negative_pwm_offset = read_int32(buffer + offset);
   offset += 4;
   return result;
 }
@@ -985,6 +979,8 @@ struct CalibrationParameters {
   float nominal_speed_inverse;
   // Angle increment at zero speed.
   int32_t zero_speed_angle_increment;
+  // Base PWM at zero speed (we need to start around 0.1f to avoid rounding errors).
+  float zero_speed_pwm_base;
   // Max PWM at zero speed.
   float zero_speed_pwm_max;
 };
@@ -1044,6 +1040,8 @@ static inline void write_CalibrationParameters(uint8_t * buffer, CalibrationPara
   write_float32(buffer + offset, value.nominal_speed_inverse);;
   offset += 4;
   write_int32(buffer + offset, value.zero_speed_angle_increment);;
+  offset += 4;
+  write_float32(buffer + offset, value.zero_speed_pwm_base);;
   offset += 4;
   write_float32(buffer + offset, value.zero_speed_pwm_max);;
   offset += 4;
@@ -1106,6 +1104,8 @@ static inline CalibrationParameters read_CalibrationParameters(uint8_t const* bu
   result.nominal_speed_inverse = read_float32(buffer + offset);
   offset += 4;
   result.zero_speed_angle_increment = read_int32(buffer + offset);
+  offset += 4;
+  result.zero_speed_pwm_base = read_float32(buffer + offset);
   offset += 4;
   result.zero_speed_pwm_max = read_float32(buffer + offset);
   offset += 4;
@@ -1345,13 +1345,13 @@ constexpr size_t message_size(MessageCode code) {
     case MessageCode::SET_DRIVE_SCHEDULE: return 42;
     case MessageCode::SET_STATE_DRIVE_6_SECTOR: return 22;
     case MessageCode::SET_STATE_SEEK_ANGLE: return 22;
-    case MessageCode::CALIBRATION: return 62;
+    case MessageCode::CALIBRATION: return 58;
     case MessageCode::GET_CALIBRATION: return 2;
-    case MessageCode::SET_CALIBRATION: return 62;
+    case MessageCode::SET_CALIBRATION: return 58;
     case MessageCode::RESET_CALIBRATION: return 2;
     case MessageCode::CALIBRATION_INSTANCE: return 58;
-    case MessageCode::CALIBRATION_PARAMETERS: return 106;
-    case MessageCode::SET_CALIBRATION_PARAMETERS: return 106;
+    case MessageCode::CALIBRATION_PARAMETERS: return 110;
+    case MessageCode::SET_CALIBRATION_PARAMETERS: return 110;
     case MessageCode::GET_CALIBRATION_PARAMETERS: return 2;
     case MessageCode::RESET_CALIBRATION_PARAMETERS: return 2;
     case MessageCode::CONTROL_PARAMETERS: return 94;
@@ -1447,9 +1447,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::CALIBRATION: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::CALIBRATION));
-      if (max_size < 2 + 60) return 0;
+      if (max_size < 2 + 56) return 0;
       write_Calibration(buffer + 2, std::get<Calibration>(message.message_data));
-      return 62;
+      return 58;
     }
     case MessageCode::GET_CALIBRATION: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::GET_CALIBRATION));
@@ -1457,9 +1457,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::SET_CALIBRATION: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::SET_CALIBRATION));
-      if (max_size < 2 + 60) return 0;
+      if (max_size < 2 + 56) return 0;
       write_Calibration(buffer + 2, std::get<Calibration>(message.message_data));
-      return 62;
+      return 58;
     }
     case MessageCode::RESET_CALIBRATION: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::RESET_CALIBRATION));
@@ -1473,15 +1473,15 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::CALIBRATION_PARAMETERS: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::CALIBRATION_PARAMETERS));
-      if (max_size < 2 + 104) return 0;
+      if (max_size < 2 + 108) return 0;
       write_CalibrationParameters(buffer + 2, std::get<CalibrationParameters>(message.message_data));
-      return 106;
+      return 110;
     }
     case MessageCode::SET_CALIBRATION_PARAMETERS: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::SET_CALIBRATION_PARAMETERS));
-      if (max_size < 2 + 104) return 0;
+      if (max_size < 2 + 108) return 0;
       write_CalibrationParameters(buffer + 2, std::get<CalibrationParameters>(message.message_data));
-      return 106;
+      return 110;
     }
     case MessageCode::GET_CALIBRATION_PARAMETERS: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::GET_CALIBRATION_PARAMETERS));
@@ -1616,7 +1616,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::CALIBRATION: {
-      if (size != 2 + 60) return false;
+      if (size != 2 + 56) return false;
       message.message_data = read_Calibration(buffer + 2);
       return true;
     }
@@ -1626,7 +1626,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::SET_CALIBRATION: {
-      if (size != 2 + 60) return false;
+      if (size != 2 + 56) return false;
       message.message_data = read_Calibration(buffer + 2);
       return true;
     }
@@ -1641,12 +1641,12 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::CALIBRATION_PARAMETERS: {
-      if (size != 2 + 104) return false;
+      if (size != 2 + 108) return false;
       message.message_data = read_CalibrationParameters(buffer + 2);
       return true;
     }
     case MessageCode::SET_CALIBRATION_PARAMETERS: {
-      if (size != 2 + 104) return false;
+      if (size != 2 + 108) return false;
       message.message_data = read_CalibrationParameters(buffer + 2);
       return true;
     }

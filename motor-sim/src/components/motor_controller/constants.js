@@ -49,6 +49,9 @@ export const angle_base = 2**32;
 // Maximum angular speed that we can command the driver.
 export const max_angular_speed = 1.0 * max_frequency * angle_base / pwm_cycles_per_second;
 
+export const sin_120 = Math.sin(2 * Math.PI / 3);
+
+export const two_thirds_sin_120 = 2/3 * sin_120;
 
 // Convert degrees to angle units.
 export function radians_to_angle_units(radians){
