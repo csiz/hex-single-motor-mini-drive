@@ -978,6 +978,7 @@ const plot_speed = plot_lines({
     {y: "speed", label: "Magnet Angular Speed", color: colors_categories[0]},
     {y: "fast_speed", label: "Fast PWM Speed", color: colors_categories[1]},
     {y: "emf_speed", label: "EMF Current Angular Speed", color: colors_categories[2]},
+    {y: (d) => d.saliency_speed / 2, label: "Half Saliency Speed", color: colors_categories[4]},
     {y: (d) => d.emf_angle_fix ? d.emf_speed_stdev : null, label: "EMF Speed stdev", color: colors_categories[3]},
   ],
   curve,
@@ -1198,15 +1199,15 @@ const plot_angles_calibration = plot_lines({
   y_domain: [-Math.PI, Math.PI],
   channels: [
     {y: "angle", label: "Angle", color: colors_categories[0]},
-    {y: "saliency_angle", label: "Saliency Angle", color: colors_categories[1]},
-    {y: "hysteresis_angle", label: "Hysteresis Angle", color: colors_categories[2]},
-    {y: "emf_current_angle", label: "EMF Angle", color: colors_categories[3]},
     {y: (d) => normalize_radians(2.0 * d.angle) * 0.5, label: "Angle axis", color: colors_categories[4]},
+    {y: "emf_current_angle", label: "EMF Angle", color: colors_categories[3]},
+    {y: (d) => normalize_radians(2.0 * d.emf_current_angle) * 0.5, label: "EMF axis", color: colors_categories[3]},
     {y: "fast_current_angle", label: "Fast Current Angle", color: colors_categories[5]},
     {y: "slow_current_angle", label: "Slow Angle", color: colors_categories[6]},
     {y: "n1fast_current_angle", label: "N1 Fast Angle", color: colors_categories[7]},
-    {y: (d) => (d.saliency_angle * 0.5), label: "Saliency axis", color: colors_categories[8]},
-    {y: (d) => normalize_radians(2.0 * d.hysteresis_angle) * 0.5, label: "Hysteresis axis", color: colors_categories[9]},
+    {y: (d) => (d.n1fast_current_angle * 0.5), label: "Saliency axis", color: colors_categories[8]},
+    {y: "p2fast_current_angle", label: "P2 Fast Angle", color: colors_categories[8]},
+    {y: (d) => normalize_radians(2.0 * d.p2fast_current_angle) * 0.5, label: "Hysteresis axis", color: colors_categories[9]},
     {y: "drive_voltage_angle", label: "Drive Voltage", color: colors_categories[13]},
   ],
   curve,
@@ -1392,17 +1393,9 @@ const calibration_parameters = {
     label: "Motor Constant", 
     description: `The motor constant, which relates torque and current, or speed and emf.`
   },
-  u_pwm_offset: {
-    label: "U PWM Offset",
-    description: `U phase PWM value when the MOSFET starts conducting linearly.`
-  },
-  v_pwm_offset: {
-    label: "V PWM Offset",
-    description: `V phase PWM value when the MOSFET starts conducting linearly.`
-  },
-  w_pwm_offset: {
-    label: "W PWM Offset",
-    description: `W phase PWM value when the MOSFET starts conducting linearly.`
+  baseline_pwm_offset: {
+    label: "Baseline PWM Offset",
+    description: `Phase PWM value when the MOSFET starts conducting linearly.`
   },
   negative_pwm_offset: {
     label: "Negative PWM Compensation",
@@ -1622,6 +1615,10 @@ const calibration_parameters_input = Object.fromEntries(
       label: "Inductance Saliency KI",
       description: "Integral gain for the inductance saliency observer; helps in accurately estimating the saliency in the inductance measurement."
     }],
+    ["saliency_speed_ki", {
+      label: "Saliency Speed KI",
+      description: "Integral gain for saliency speed."
+    }],
     ["angle_from_saliency_ki", {
       label: "Angle from Saliency KI",
       description: "Integral gain for the angle estimated from the saliency effect. Controls how fast we adjust the PWM to compensate for the saliency angle."
@@ -1649,6 +1646,10 @@ const calibration_parameters_input = Object.fromEntries(
     ["emf_angle_fix_threshold", {
       label: "EMF Angle Fix Threshold",
       description: "Threshold for the EMF angle when we suspect we might have fixed onto the EMF signal."
+    }],
+    ["speed_ki", {
+      label: "Speed KI",
+      description: "Integral gain for speed estimation."
     }],
     ["motor_constant_ki", {
       label: "Motor Constant KI", 

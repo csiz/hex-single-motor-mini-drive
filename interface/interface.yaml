@@ -319,6 +319,9 @@ definitions:
       n1fast_current_angle:
         type: int32
         doc: Angle of the fast current tracking at negative fast_speed.
+      saliency_speed:
+        type: int32
+        doc: Speed of the saliency effect.
       p2fast_current_magnitude:
         type: float32
         doc: |
@@ -338,6 +341,19 @@ definitions:
       residual_variance:
         type: float32
         doc: Variance of the residual, unexplained current.
+
+      emf_fix_counter:
+        type: uint8
+        doc: Counter for emf fixes.
+      emf_detected_counter:
+        type: uint8
+        doc: Counter for detected emfs.
+      saliency_detected_counter:
+        type: uint8
+        doc: Counter for saliency events.
+      direction_fix_counter:
+        type: uint8
+        doc: Counter for direction fixes.
 
   StreamReadouts:
     doc: |
@@ -411,15 +427,9 @@ definitions:
         type: float32
         doc: The motor constant (although it may not be constant) that relates the EMF voltage to the angular speed.
 
-      u_pwm_offset:
+      baseline_pwm_offset:
         type: uint32
-        doc: U phase PWM value when the MOSFET starts conducting linearly.
-      v_pwm_offset:
-        type: uint32
-        doc: V phase PWM value when the MOSFET starts conducting linearly.
-      w_pwm_offset:
-        type: uint32
-        doc: W phase PWM value when the MOSFET starts conducting linearly.
+        doc: Baseline PWM value when the MOSFETs start conducting linearly.
       negative_pwm_offset:
         type: int32
         doc: Offset reduction for phases that receive negative current.
@@ -605,6 +615,10 @@ definitions:
         type: float32
         doc: Integral gain for the inductance saliency observer.
 
+      saliency_speed_ki:
+        type: float32
+        doc: Integral gain for saliency speed.
+
       angle_from_saliency_ki:
         type: float32
         doc: Integral gain for the influence of the saliency angle on the rotor_angle.
@@ -632,6 +646,10 @@ definitions:
       emf_angle_fix_threshold:
         type: float32
         doc: Threshold for the EMF angle when we suspect we might have fixed onto the EMF signal.
+
+      speed_ki:
+        type: float32
+        doc: Integral gain for speed.
 
       motor_constant_ki:
         type: float32

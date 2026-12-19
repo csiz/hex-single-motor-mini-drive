@@ -204,15 +204,21 @@ void ADC1_2_IRQHandler(void){
     // probing voltage we see a harmonic that is aligned with the rotor angle. I believe
     // this is due to the bias of the rotor magnet that affects the total hysteresis loss.
 
-
-
     // We will compute angle gradients using the gradients in current units x radians, so we scale by current magnitude.
     const float angle_scaling = radians_to_angle_units / (current_magnitude + calibration_parameters.current_stdev);
 
+    // Advance the emf current angle by the emf speed itself.
     const int32_t predicted_emf_current_angle = readout.emf_current_angle + static_cast<int32_t>(readout.emf_speed);
+
     
-    const float cos_emf = get_cos(predicted_emf_current_angle);
-    const float sin_emf = get_sin(predicted_emf_current_angle);
+    // Saliency mostly occurs when stationary or slow, so we don't have to track its own speed, 
+    // so we predict it using the main motor speed. Saliency peaks with every gap between magnets
+    // so the angle evolves at double the speed.w
+    const int32_t predicted_saliency_angle = readout.n1fast_current_angle + static_cast<int32_t>(readout.saliency_speed);
+
+    // The same argument applies to hysteresis, but this angle rotates with negative of the rotor speed.
+    const int32_t predicted_hysteresis_angle = readout.p2fast_current_angle - static_cast<int32_t>(readout.speed);
+
     
     // Our equations seem to be better aligned to the drive voltage angle one and a half steps ahead.
     const int32_t adjusted_fast_angle = readout.fast_angle - static_cast<int32_t>(readout.fast_speed) / 2;
@@ -220,18 +226,19 @@ void ADC1_2_IRQHandler(void){
 
     const int32_t absolute_slow_angle = readout.slow_current_angle + adjusted_slow_angle;
     const int32_t absolute_fast_angle = readout.fast_current_angle + adjusted_fast_angle;
-    const int32_t absolute_n1fast_angle = readout.n1fast_current_angle - adjusted_fast_angle;
-    const int32_t absolute_p2fast_angle = readout.p2fast_current_angle + 2 * adjusted_fast_angle;
-
+    const int32_t absolute_n1fast_angle = predicted_saliency_angle - adjusted_fast_angle;
+    const int32_t absolute_p2fast_angle = predicted_hysteresis_angle + 2 * adjusted_fast_angle;
+    
+    const float sin_emf = get_sin(predicted_emf_current_angle);
+    const float cos_emf = get_cos(predicted_emf_current_angle);
+    const float slow_sin = get_sin(absolute_slow_angle);
+    const float slow_cos = get_cos(absolute_slow_angle);
     const float fast_sin = get_sin(absolute_fast_angle);
     const float fast_cos = get_cos(absolute_fast_angle);
     const float n1fast_sin = get_sin(absolute_n1fast_angle);
     const float n1fast_cos = get_cos(absolute_n1fast_angle);
     const float p2fast_sin = get_sin(absolute_p2fast_angle);
     const float p2fast_cos = get_cos(absolute_p2fast_angle);
-
-    const float slow_sin = get_sin(absolute_slow_angle);
-    const float slow_cos = get_cos(absolute_slow_angle);
 
     const float slow_x_current = slow_cos * readout.slow_current_magnitude;
     const float slow_y_current = slow_sin * readout.slow_current_magnitude;
@@ -368,7 +375,7 @@ void ADC1_2_IRQHandler(void){
 
     std::tie(readout.n1fast_current_magnitude, readout.n1fast_current_angle) = vector_gradient_descent(
         readout.n1fast_current_magnitude,
-        readout.n1fast_current_angle,
+        predicted_saliency_angle,
         x_residual,
         y_residual,
         n1fast_cos,
@@ -378,9 +385,17 @@ void ADC1_2_IRQHandler(void){
         fast_is_active
     );
 
+    const bool saliency_detected = square(readout.n1fast_current_magnitude) > readout.residual_variance;
+
+    readout.saliency_speed = ewma(
+        readout.saliency_speed,
+        saliency_detected * (readout.saliency_speed + (readout.n1fast_current_angle - predicted_saliency_angle)),
+        calibration_parameters.saliency_speed_ki
+    );
+
     std::tie(readout.p2fast_current_magnitude, readout.p2fast_current_angle) = vector_gradient_descent(
         readout.p2fast_current_magnitude,
-        readout.p2fast_current_angle,
+        predicted_hysteresis_angle,
         x_residual,
         y_residual,
         p2fast_cos,
@@ -393,32 +408,46 @@ void ADC1_2_IRQHandler(void){
     // Angle update
     // ------------
 
+    readout.emf_fix_counter = add_u8_sat(readout.emf_fix_counter, emf_fix ? +1 : -1);
+    readout.saliency_detected_counter = add_u7_sat(readout.saliency_detected_counter, (saliency_detected and not emf_fix) ? +1 : -1);
+
+    // We decide ahead of time whether we favour the prediction from emf or saliency, we will use the speed from the favoured one.
+    const bool favour_emf = readout.emf_fix_counter >= readout.saliency_detected_counter;
+
+
     // Integrate the EMF position error only if we're detecting EMF.
     const int32_t emf_angle_adjustment = emf_fix * calibration_parameters.angle_from_emf_ki *
         (readout.emf_current_angle + sign(readout.emf_speed) * quarter_circle - readout.predicted_angle);
 
+    const int32_t saliency_angle_adjustment = saliency_detected * calibration_parameters.angle_from_saliency_ki * 
+        (readout.n1fast_current_angle - 2 * readout.predicted_angle);
 
-    const int32_t angle_adjustment = emf_angle_adjustment + external_angle_adjustment;
+    const int32_t angle_adjustment = external_angle_adjustment + (favour_emf ? emf_angle_adjustment : saliency_angle_adjustment);
     
     // Clear the external angle adjustment after applying it.
     external_angle_adjustment = 0;
 
+    // We need to remember the old angle so we can which way the integer overflowed in order to count rotations.
     const int32_t old_angle = readout.angle;
 
     // Calculate the new predicted_angle based on all the angle adjustments.
     readout.angle = readout.predicted_angle + angle_adjustment;
 
+    const int32_t speed_from_emf = emf_fix * readout.emf_speed;
+    const int32_t speed_from_saliency = saliency_detected * readout.saliency_speed / 2;
+
     // Calculate the rotor speed as a low pass of the detected emf speed., but decay to 0 on loss of EMF certainty.
     readout.speed = ewma(
         readout.speed,
-        emf_fix * readout.emf_speed,
-        calibration_parameters.angle_from_emf_ki
+        favour_emf ? speed_from_emf : speed_from_saliency,
+        calibration_parameters.speed_ki
     );
 
     const int32_t total_angle_change = readout.angle - old_angle;
 
-    // Check if the angle overflowed and count rotations. Note, we need to flag the compiler to treat
-    // integer overflow as well defined behaviour!
+    // Check if the angle overflowed and count rotations. 
+    // 
+    // ! Note, we need to flag the compiler to treat integer overflow as well defined behaviour!
     readout.rotations += (total_angle_change > 0 ? 
         (readout.angle < old_angle ? +1 : 0) :
         (readout.angle > old_angle ? -1 : 0)
@@ -504,9 +533,9 @@ void ADC1_2_IRQHandler(void){
     // too noisy, so instead we guess which PWM phase will receive current based on
     // whether they are negative in the ABC frame and partially drop the offset.
     const MotorOutputs motor_outputs = {
-        motor_a - motor_min + calibration.u_pwm_offset + clip_to(calibration.negative_pwm_offset, 0, motor_a),
-        motor_b - motor_min + calibration.v_pwm_offset + clip_to(calibration.negative_pwm_offset, 0, motor_b),
-        motor_c - motor_min + calibration.w_pwm_offset + clip_to(calibration.negative_pwm_offset, 0, motor_c)
+        motor_a - motor_min + calibration.baseline_pwm_offset + clip_to(calibration.negative_pwm_offset, 0, motor_a),
+        motor_b - motor_min + calibration.baseline_pwm_offset + clip_to(calibration.negative_pwm_offset, 0, motor_b),
+        motor_c - motor_min + calibration.baseline_pwm_offset + clip_to(calibration.negative_pwm_offset, 0, motor_c)
     };
 
     // Send the command to the timer compare registers. Set the registers close to when cycle_end_tick 

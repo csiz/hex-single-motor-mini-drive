@@ -3,12 +3,25 @@
 // Square a number.
 #include <cstdint>
 #include <tuple>
+#include "stm32g4xx.h" // Includes CMSIS core intrinsics
 
-static inline constexpr float ewma(float const& previous, float const& value, float const& alpha) {
+// Safe Increment or Decrement by any step
+static inline uint8_t add_u8_sat(uint8_t val, int32_t delta) {
+    // Adds delta (can be positive or negative) and saturates to 8-bit unsigned (0..255)
+    return (uint8_t)__USAT((int32_t)val + delta, 8);
+}
+
+static inline uint8_t add_u7_sat(uint8_t val, int32_t delta) {
+    // Adds delta (can be positive or negative) and saturates to 7-bit unsigned (0..127)
+    return (uint8_t)__USAT((int32_t)val + delta, 7);
+}
+
+
+static inline constexpr float ewma(float const previous, float const value, float const alpha) {
     return previous + alpha * (value - previous);
 }
 
-static inline constexpr int32_t ewma_int32(int32_t const& previous, int32_t const& value, float const& alpha) {
+static inline constexpr int32_t ewma_int32(int32_t const previous, int32_t const value, float const alpha) {
     return previous + static_cast<int32_t>(alpha * (value - previous));
 }
 
@@ -60,12 +73,12 @@ static inline constexpr int32_t clip_to(int32_t low, int32_t high, int32_t value
 }
 
 // Clip a value between two limits; params are (low, high, value).
-static inline constexpr float clip_to(float const& low, float const& high, float const& value){
+static inline constexpr float clip_to(float const low, float const high, float const value){
     return min(high, max(low, value));
 }
 
 // Sign of x or 0 if x is 0.
-static inline constexpr int32_t sign(float const& x){
+static inline constexpr int32_t sign(float const x){
     const uint32_t ux = std::bit_cast<uint32_t>(x);
     const int32_t is_neg = static_cast<int32_t>(ux >> 31);
     const int32_t is_non_zero = static_cast<int32_t>(ux != 0);
@@ -136,14 +149,14 @@ static inline float state_variable_filter(
     return low_pass;
 }
 
-static inline std::tuple<float, float> rotate(float const& x, float const& y, float const& cos_angle, float const& sin_angle){
+static inline std::tuple<float, float> rotate(float const x, float const y, float const cos_angle, float const sin_angle){
     return {
         x * cos_angle - y * sin_angle, 
         x * sin_angle + y * cos_angle
     };
 }
 
-static inline std::tuple<float, float> counter_rotate(float const& x, float const& y, float const& cos_angle, float const& sin_angle){
+static inline std::tuple<float, float> counter_rotate(float const x, float const y, float const cos_angle, float const sin_angle){
     return {
         x * cos_angle + y * sin_angle,
         -x * sin_angle + y * cos_angle

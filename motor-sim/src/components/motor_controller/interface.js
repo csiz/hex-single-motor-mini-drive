@@ -99,6 +99,7 @@ export function parse_readout(bare_readout, previous_readout) {
 
   const n1fast_current_magnitude = bare_readout.n1fast_current_magnitude;
   const n1fast_current_angle = angle_units_to_radians(bare_readout.n1fast_current_angle);
+  const saliency_speed = speed_units_to_rotations_per_millisecond(bare_readout.saliency_speed);
   const p2fast_current_magnitude = bare_readout.p2fast_current_magnitude;
   const p2fast_current_angle = angle_units_to_radians(bare_readout.p2fast_current_angle);
 
@@ -293,6 +294,7 @@ export function parse_readout(bare_readout, previous_readout) {
     
     n1fast_d_current, n1fast_q_current,
     n1fast_expected_d_current, n1fast_expected_q_current,
+    saliency_speed,
 
     p2fast_d_current, p2fast_q_current,
     p2fast_expected_d_current, p2fast_expected_q_current,
