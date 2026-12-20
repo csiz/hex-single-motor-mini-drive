@@ -78,15 +78,14 @@ export function parse_readout(bare_readout, previous_readout) {
   const fast_pwm = bare_readout.fast_pwm;
   const fast_speed = speed_units_to_rotations_per_millisecond(bare_readout.fast_speed);
   const fast_angle = angle_units_to_radians(bare_readout.fast_angle);
-  const slow_pwm = bare_readout.slow_pwm;
-  const slow_speed = speed_units_to_rotations_per_millisecond(bare_readout.slow_speed);
-  const slow_angle = angle_units_to_radians(bare_readout.slow_angle);
+  const static_pwm = bare_readout.static_pwm;
+  const static_angle = angle_units_to_radians(bare_readout.static_angle);
 
   const x_current = bare_readout.x_current;
   const y_current = bare_readout.y_current;
 
-  const slow_current_magnitude = bare_readout.slow_current_magnitude;
-  const slow_current_angle = angle_units_to_radians(bare_readout.slow_current_angle);
+  const static_current_magnitude = bare_readout.static_current_magnitude;
+  const static_current_angle = angle_units_to_radians(bare_readout.static_current_angle);
 
   const emf_current_magnitude = bare_readout.emf_current_magnitude;
   const emf_current_angle = angle_units_to_radians(bare_readout.emf_current_angle);
@@ -114,13 +113,12 @@ export function parse_readout(bare_readout, previous_readout) {
   const [u_current, v_current, w_current] = abc_transform(x_current, y_current, 0);
 
   const adjusted_fast_angle = normalize_radians(fast_angle - 1.5 * rotations_per_millisecond_to_radians_per_cycle(fast_speed));
-  const adjusted_slow_angle = normalize_radians(slow_angle - 1.5 * rotations_per_millisecond_to_radians_per_cycle(slow_speed));
 
   const fast_voltage = fast_pwm / PWM_BASE * vcc_voltage;
-  const slow_voltage = slow_pwm / PWM_BASE * vcc_voltage;
+  const static_voltage = static_pwm / PWM_BASE * vcc_voltage;
 
-  const x_drive_voltage = fast_voltage * Math.cos(adjusted_fast_angle) + slow_voltage * Math.cos(adjusted_slow_angle);
-  const y_drive_voltage = fast_voltage * Math.sin(adjusted_fast_angle) + slow_voltage * Math.sin(adjusted_slow_angle);
+  const x_drive_voltage = fast_voltage * Math.cos(adjusted_fast_angle) + static_voltage * Math.cos(static_angle);
+  const y_drive_voltage = fast_voltage * Math.sin(adjusted_fast_angle) + static_voltage * Math.sin(static_angle);
 
   const drive_voltage_magnitude = Math.sqrt(square(x_drive_voltage) + square(y_drive_voltage));
   const drive_voltage_angle = Math.atan2(y_drive_voltage, x_drive_voltage);
@@ -152,10 +150,10 @@ export function parse_readout(bare_readout, previous_readout) {
   const emf_x_current = emf_current_magnitude * Math.cos(emf_current_angle);
   const emf_y_current = emf_current_magnitude * Math.sin(emf_current_angle);
 
-  const absolute_slow_angle = normalize_radians(slow_current_angle + adjusted_slow_angle);
+  const absolute_static_angle = normalize_radians(static_current_angle + static_angle);
   
-  const slow_x_current = slow_current_magnitude * Math.cos(absolute_slow_angle);
-  const slow_y_current = slow_current_magnitude * Math.sin(absolute_slow_angle);
+  const static_x_current = static_current_magnitude * Math.cos(absolute_static_angle);
+  const static_y_current = static_current_magnitude * Math.sin(absolute_static_angle);
 
   const absolute_fast_angle = normalize_radians(fast_current_angle + adjusted_fast_angle);
   const fast_x_current = fast_current_magnitude * Math.cos(absolute_fast_angle);
@@ -172,7 +170,7 @@ export function parse_readout(bare_readout, previous_readout) {
 
   const x_residual = (
     x_current -
-    slow_x_current -
+    static_x_current -
     fast_x_current -
     n1fast_x_current -
     p2fast_x_current -
@@ -181,23 +179,23 @@ export function parse_readout(bare_readout, previous_readout) {
 
   const y_residual = (
     y_current -
-    slow_y_current -
+    static_y_current -
     fast_y_current -
     n1fast_y_current -
     p2fast_y_current -
     emf_y_current
   );
 
-  const rotate_slow = rotator(-adjusted_slow_angle);
+  const rotate_static = rotator(-static_angle);
   const rotate_fast = rotator(-adjusted_fast_angle);
   const rotate_n1fast = rotator(adjusted_fast_angle);
   const rotate_p2fast = rotator(-2 * adjusted_fast_angle);
   const rotate_emf = rotator(-emf_current_angle);
 
-  const [slow_expected_d_current, slow_expected_q_current] = rotate_slow(
-    x_residual + slow_x_current, y_residual + slow_y_current);
-  const [slow_d_current, slow_q_current] = rotate_slow(
-    slow_x_current, slow_y_current);
+  const [static_expected_d_current, static_expected_q_current] = rotate_static(
+    x_residual + static_x_current, y_residual + static_y_current);
+  const [static_d_current, static_q_current] = rotate_static(
+    static_x_current, static_y_current);
   const [fast_expected_d_current, fast_expected_q_current] = rotate_fast(
     x_residual + fast_x_current, y_residual + fast_y_current);
   const [fast_d_current, fast_q_current] = rotate_fast(
@@ -272,12 +270,12 @@ export function parse_readout(bare_readout, previous_readout) {
     fast_angle,
     fast_speed,
     fast_pwm,
-    slow_angle,
-    slow_pwm,
+    static_angle,
+    static_pwm,
 
-    slow_d_current, slow_q_current,
-    slow_x_current, slow_y_current,
-    slow_expected_d_current, slow_expected_q_current,
+    static_d_current, static_q_current,
+    static_x_current, static_y_current,
+    static_expected_d_current, static_expected_q_current,
     emf_x_current, emf_y_current,
     x_residual, y_residual,
 
@@ -302,8 +300,8 @@ export function parse_readout(bare_readout, previous_readout) {
     emf_expected_d_current, emf_expected_q_current,
     emf_d_current, emf_q_current,
 
-    slow_current_magnitude,
-    slow_current_angle,
+    static_current_magnitude,
+    static_current_angle,
     emf_current_magnitude,
     emf_current_angle,
     fast_current_magnitude,

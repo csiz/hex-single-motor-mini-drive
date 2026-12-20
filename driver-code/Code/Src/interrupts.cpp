@@ -52,7 +52,7 @@ static inline std::tuple<float, int32_t> vector_gradient_descent(
     const float magnitude_gradient = -(residual_x * cos + residual_y * sin);
     const float neg_angle_gradient = (residual_x * -sin + residual_y * cos) * angle_scaling;
     return normalize_vector(
-        // Zero out the vector slowly when tracking is off.
+        // Zero out the vector when tracking is off.
         magnitude - learning_rate * (enable_tracking ? magnitude_gradient : magnitude), 
         angle + static_cast<int32_t>(learning_rate * neg_angle_gradient)
     );
@@ -109,7 +109,7 @@ void ADC1_2_IRQHandler(void){
 
     // Average the temperature readings since we are sampling quicker than the manufacturer indicates.
     // We can't extend the sampling time longer than it is set at the moment (about half the recommendation),
-    // so we have to massage the readings for noise. Temperature varies slowly anyway.
+    // so we have to massage the readings for noise.
     readout.temperature = ewma(readout.temperature, adc_readings.temp_readout, 0.125f);
 
 
@@ -211,9 +211,6 @@ void ADC1_2_IRQHandler(void){
     const int32_t predicted_emf_current_angle = readout.emf_current_angle + static_cast<int32_t>(readout.emf_speed);
 
     
-    // Saliency mostly occurs when stationary or slow, so we don't have to track its own speed, 
-    // so we predict it using the main motor speed. Saliency peaks with every gap between magnets
-    // so the angle evolves at double the speed.w
     const int32_t predicted_saliency_angle = readout.n1fast_current_angle + static_cast<int32_t>(readout.saliency_speed);
 
     // The same argument applies to hysteresis, but this angle rotates with negative of the rotor speed.
@@ -222,17 +219,16 @@ void ADC1_2_IRQHandler(void){
     
     // Our equations seem to be better aligned to the drive voltage angle one and a half steps ahead.
     const int32_t adjusted_fast_angle = readout.fast_angle - static_cast<int32_t>(readout.fast_speed) / 2;
-    const int32_t adjusted_slow_angle = readout.slow_angle - static_cast<int32_t>(readout.slow_speed) / 2;
 
-    const int32_t absolute_slow_angle = readout.slow_current_angle + adjusted_slow_angle;
+    const int32_t absolute_static_angle = readout.static_current_angle + readout.static_angle;
     const int32_t absolute_fast_angle = readout.fast_current_angle + adjusted_fast_angle;
     const int32_t absolute_n1fast_angle = predicted_saliency_angle - adjusted_fast_angle;
     const int32_t absolute_p2fast_angle = predicted_hysteresis_angle + 2 * adjusted_fast_angle;
     
     const float sin_emf = get_sin(predicted_emf_current_angle);
     const float cos_emf = get_cos(predicted_emf_current_angle);
-    const float slow_sin = get_sin(absolute_slow_angle);
-    const float slow_cos = get_cos(absolute_slow_angle);
+    const float static_sin = get_sin(absolute_static_angle);
+    const float static_cos = get_cos(absolute_static_angle);
     const float fast_sin = get_sin(absolute_fast_angle);
     const float fast_cos = get_cos(absolute_fast_angle);
     const float n1fast_sin = get_sin(absolute_n1fast_angle);
@@ -240,8 +236,8 @@ void ADC1_2_IRQHandler(void){
     const float p2fast_sin = get_sin(absolute_p2fast_angle);
     const float p2fast_cos = get_cos(absolute_p2fast_angle);
 
-    const float slow_x_current = slow_cos * readout.slow_current_magnitude;
-    const float slow_y_current = slow_sin * readout.slow_current_magnitude;
+    const float static_x_current = static_cos * readout.static_current_magnitude;
+    const float static_y_current = static_sin * readout.static_current_magnitude;
     
     const float fast_x_current = fast_cos * readout.fast_current_magnitude;
     const float fast_y_current = fast_sin * readout.fast_current_magnitude;
@@ -257,7 +253,7 @@ void ADC1_2_IRQHandler(void){
 
     const float x_residual = (
         readout.x_current -
-        slow_x_current -
+        static_x_current -
         fast_x_current -
         n1fast_x_current -
         p2fast_x_current -
@@ -265,7 +261,7 @@ void ADC1_2_IRQHandler(void){
     );
     const float y_residual = (
         readout.y_current -
-        slow_y_current -
+        static_y_current -
         fast_y_current -
         n1fast_y_current -
         p2fast_y_current -
@@ -281,10 +277,10 @@ void ADC1_2_IRQHandler(void){
 
     // First disambiguation
     // --------------------
-    // ! Don't track EMF when slow is active because it competes for the same error and both values blow up!
+    // ! Don't track EMF when static is active because it competes for the same error and both values blow up!
         
-    const bool slow_is_active = readout.slow_pwm != 0;
-    const bool enable_emf_tracking = not slow_is_active;
+    const bool static_is_active = readout.static_pwm != 0;
+    const bool enable_emf_tracking = not static_is_active;
 
     // EMF frame tracking
     // ------------------
@@ -333,16 +329,16 @@ void ADC1_2_IRQHandler(void){
     // Declare that we have an EMF fix if our speed is greater than the measurment error.
     const bool emf_fix = square(readout.emf_speed) > readout.emf_angle_variance;
     
-    std::tie(readout.slow_current_magnitude, readout.slow_current_angle) = vector_gradient_descent(
-        readout.slow_current_magnitude,
-        readout.slow_current_angle,
+    std::tie(readout.static_current_magnitude, readout.static_current_angle) = vector_gradient_descent(
+        readout.static_current_magnitude,
+        readout.static_current_angle,
         x_residual,
         y_residual,
-        slow_cos,
-        slow_sin,
+        static_cos,
+        static_sin,
         angle_scaling,
         calibration_parameters.dc_resistance_ki,
-        slow_is_active
+        static_is_active
     );
 
     // Second disambiguation
@@ -468,27 +464,13 @@ void ADC1_2_IRQHandler(void){
     if (drive_state_queue.read_available()) {
         auto const& drive_state = drive_state_queue.peek();
 
-        // Special case 0 duration commands to mean jump to new angle (with 0 pwm though).
-        if (drive_state.duration == 0) {
-            readout.duration_remaining = 1;
-            readout.motor_flags = breaking_drive_state.motor_flags;
-            readout.fast_pwm = breaking_drive_state.fast_pwm;
-            readout.slow_pwm = breaking_drive_state.slow_pwm;
-
-            // Note, we set the angles from the speed values (they have the same units).
-            readout.fast_angle = drive_state.fast_speed;
-            readout.slow_angle = drive_state.slow_speed;
-
-        // For all normal commands copy all drive state settings to the active readout.
-        } else {
-            readout.duration_remaining = drive_state.duration - 1;
-            // TODO: maybe do something with drive_state.store_readouts?
-            readout.motor_flags = drive_state.motor_flags;
-            readout.fast_pwm = drive_state.fast_pwm;
-            readout.fast_speed = drive_state.fast_speed;
-            readout.slow_pwm = drive_state.slow_pwm;
-            readout.slow_speed = drive_state.slow_speed;
-        }
+        readout.duration_remaining = drive_state.duration - 1;
+        // TODO: maybe do something with drive_state.store_readouts?
+        readout.motor_flags = drive_state.motor_flags;
+        readout.fast_pwm = drive_state.fast_pwm;
+        readout.fast_speed = drive_state.fast_speed;
+        readout.static_pwm = drive_state.static_pwm;
+        readout.static_angle = drive_state.static_angle;
 
         drive_state_queue.mark_read(1);
 
@@ -496,7 +478,9 @@ void ADC1_2_IRQHandler(void){
     } else if (not readout.duration_remaining) {
         readout.motor_flags = breaking_drive_state.motor_flags;
         readout.fast_pwm = breaking_drive_state.fast_pwm;
-        readout.slow_pwm = breaking_drive_state.slow_pwm;
+        readout.fast_speed = breaking_drive_state.fast_speed;
+        readout.static_pwm = breaking_drive_state.static_pwm;
+        readout.static_angle = breaking_drive_state.static_angle;
 
     // Carry on with current command and countdown duration.
     } else {
@@ -508,13 +492,11 @@ void ADC1_2_IRQHandler(void){
 
     // Drive the inductors around a circle at the specified speed.
     readout.fast_angle += static_cast<int32_t>(readout.fast_speed);
-    // And dual drive the slow tractor current at the slow speed (which is probably 0).
-    readout.slow_angle += static_cast<int32_t>(readout.slow_speed);
 
     // Compute the summed PWM values in DQ0 coordinates then transform to ABC for the actual values we put on the motor.
     const auto [motor_a, motor_b, motor_c] = triple_int_cast(abc_transform({
-        readout.fast_pwm * get_cos(readout.fast_angle) + readout.slow_pwm  * get_cos(readout.slow_angle),
-        readout.fast_pwm * get_sin(readout.fast_angle) + readout.slow_pwm  * get_sin(readout.slow_angle)
+        readout.fast_pwm * get_cos(readout.fast_angle) + readout.static_pwm  * get_cos(readout.static_angle),
+        readout.fast_pwm * get_sin(readout.fast_angle) + readout.static_pwm  * get_sin(readout.static_angle)
     }));
     
     // The outputs are in the ABC frame sum to 0, therefore some of them are negative. We need to find

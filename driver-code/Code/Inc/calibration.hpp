@@ -60,7 +60,7 @@ static inline void calibrate_from_readout(hex_mini_drive::Readout const& readout
 
   // Because our best source of voltage information is the drive voltage we also need to make sure
   // we are driving with enough power to get any information.
-  const bool idle = (readout.fast_pwm == 0) & (readout.slow_pwm == 0);
+  const bool idle = (readout.fast_pwm == 0) & (readout.static_pwm == 0);
 
   // Skip the calibration update if we are not in a good state.
   if (undervoltage or overcurrent or idle) return;
@@ -76,7 +76,7 @@ static inline void calibrate_from_readout(hex_mini_drive::Readout const& readout
 
   calibration_instance.average_drive_voltage = ewma(
     calibration_instance.average_drive_voltage,
-    (readout.fast_pwm + readout.slow_pwm) * pwm_to_voltage,
+    (readout.fast_pwm + readout.static_pwm) * pwm_to_voltage,
     calibration_parameters.stats_ki
   );
   

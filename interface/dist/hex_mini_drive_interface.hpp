@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.286.0";
+constexpr char const* VERSION_STRING = "0.287.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -216,7 +216,7 @@ struct Readout {
   float y_current;
   // The current common mode in the DQ0 transform.
   float zero_current;
-  // Slow average of the current magnitude.
+  // Average of the current magnitude.
   float average_current;
   // PWM for open loop driving.
   float fast_pwm;
@@ -225,15 +225,13 @@ struct Readout {
   // Angle of open loop driving.
   int32_t fast_angle;
   // Current active PWM value applied to the coils at a fixed angle.
-  float slow_pwm;
-  // Speed of the drive signal (must be slow enough that inductance is negligible).
-  int32_t slow_speed;
+  float static_pwm;
   // Current angle of the static driving signal.
-  int32_t slow_angle;
-  // Magnitude of the slow current vector.
-  float slow_current_magnitude;
-  // Angle of the slow current vector.
-  int32_t slow_current_angle;
+  int32_t static_angle;
+  // Magnitude of the static current vector.
+  float static_current_magnitude;
+  // Angle of the static current vector.
+  int32_t static_current_angle;
   // Best tracking estimate of the current induced by the EMF voltage.
   float emf_current_magnitude;
   // Angle of the current vector inducted by the EMF.
@@ -251,8 +249,7 @@ struct Readout {
   // aligned with the coil is lower than when the coil is aligned with the gap between magnets.
   // This causes inductance to vary with excitation angle relative to the rotor position. This
   // in turn causes a ripple in the inductor voltage that looks like it's spinning in the mirror
-  // image of the rotor. This gives us very accurate axis information when the rotor is spinning
-  // slowly.
+  // image of the rotor. This gives us very accurate axis information when the rotor is near static.
   float n1fast_current_magnitude;
   // Angle of the fast current tracking at negative fast_speed.
   int32_t n1fast_current_angle;
@@ -324,15 +321,13 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 4;
   write_int32(buffer + offset, value.fast_angle);;
   offset += 4;
-  write_float32(buffer + offset, value.slow_pwm);;
+  write_float32(buffer + offset, value.static_pwm);;
   offset += 4;
-  write_int32(buffer + offset, value.slow_speed);;
+  write_int32(buffer + offset, value.static_angle);;
   offset += 4;
-  write_int32(buffer + offset, value.slow_angle);;
+  write_float32(buffer + offset, value.static_current_magnitude);;
   offset += 4;
-  write_float32(buffer + offset, value.slow_current_magnitude);;
-  offset += 4;
-  write_int32(buffer + offset, value.slow_current_angle);;
+  write_int32(buffer + offset, value.static_current_angle);;
   offset += 4;
   write_float32(buffer + offset, value.emf_current_magnitude);;
   offset += 4;
@@ -412,15 +407,13 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   offset += 4;
   result.fast_angle = read_int32(buffer + offset);
   offset += 4;
-  result.slow_pwm = read_float32(buffer + offset);
+  result.static_pwm = read_float32(buffer + offset);
   offset += 4;
-  result.slow_speed = read_int32(buffer + offset);
+  result.static_angle = read_int32(buffer + offset);
   offset += 4;
-  result.slow_angle = read_int32(buffer + offset);
+  result.static_current_magnitude = read_float32(buffer + offset);
   offset += 4;
-  result.slow_current_magnitude = read_float32(buffer + offset);
-  offset += 4;
-  result.slow_current_angle = read_int32(buffer + offset);
+  result.static_current_angle = read_int32(buffer + offset);
   offset += 4;
   result.emf_current_magnitude = read_float32(buffer + offset);
   offset += 4;
@@ -724,10 +717,10 @@ struct DriveState {
   float fast_pwm;
   // Open loop rotation speed.
   int32_t fast_speed;
-  // Slow speed PWM value.
-  float slow_pwm;
-  // Slow speed for the motor.
-  int32_t slow_speed;
+  // Static PWM value.
+  float static_pwm;
+  // Static angle for driving the motor.
+  int32_t static_angle;
 };
 
 static inline void write_DriveState(uint8_t * buffer, DriveState const& value) {
@@ -742,9 +735,9 @@ static inline void write_DriveState(uint8_t * buffer, DriveState const& value) {
   offset += 4;
   write_int32(buffer + offset, value.fast_speed);;
   offset += 4;
-  write_float32(buffer + offset, value.slow_pwm);;
+  write_float32(buffer + offset, value.static_pwm);;
   offset += 4;
-  write_int32(buffer + offset, value.slow_speed);;
+  write_int32(buffer + offset, value.static_angle);;
   offset += 4;
 }
 static inline DriveState read_DriveState(uint8_t const* buffer) {
@@ -762,9 +755,9 @@ static inline DriveState read_DriveState(uint8_t const* buffer) {
   offset += 4;
   result.fast_speed = read_int32(buffer + offset);
   offset += 4;
-  result.slow_pwm = read_float32(buffer + offset);
+  result.static_pwm = read_float32(buffer + offset);
   offset += 4;
-  result.slow_speed = read_int32(buffer + offset);
+  result.static_angle = read_int32(buffer + offset);
   offset += 4;
   return result;
 }
@@ -1364,7 +1357,7 @@ constexpr size_t message_size(MessageCode code) {
     case MessageCode::NULL_MESSAGE_CODE: return 2;
     case MessageCode::GET_VERSION: return 2;
     case MessageCode::VERSION: return 66;
-    case MessageCode::READOUT: return 138;
+    case MessageCode::READOUT: return 134;
     case MessageCode::INFO: return 14;
     case MessageCode::STREAM_READOUTS: return 6;
     case MessageCode::GET_READOUTS_SNAPSHOT: return 6;
@@ -1417,9 +1410,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::READOUT: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::READOUT));
-      if (max_size < 2 + 136) return 0;
+      if (max_size < 2 + 132) return 0;
       write_Readout(buffer + 2, std::get<Readout>(message.message_data));
-      return 138;
+      return 134;
     }
     case MessageCode::INFO: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::INFO));
@@ -1591,7 +1584,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::READOUT: {
-      if (size != 2 + 136) return false;
+      if (size != 2 + 132) return false;
       message.message_data = read_Readout(buffer + 2);
       return true;
     }

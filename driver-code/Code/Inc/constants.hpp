@@ -384,8 +384,8 @@ const hex_mini_drive::DriveState breaking_drive_state = {
     .motor_flags = ENABLE_ALL_OUTPUTS,
     .fast_pwm = 0.f,
     .fast_speed = 0,
-    .slow_pwm = 0.f,
-    .slow_speed = 0,
+    .static_pwm = 0.f,
+    .static_angle = 0,
 };
 
 // Driver state for electrically disconnecting the motor.
@@ -414,7 +414,7 @@ const hex_mini_drive::Calibration default_calibration = {
     .inductance_saliency = minimum_inductance_saliency,
     .hysteresis_factor = minimum_hysteresis_loss,
     .eddy_resistance = 0.f,
-    .baseline_pwm_offset = 11,
+    .baseline_pwm_offset = 12,
     .negative_pwm_offset = -6,
 };
 

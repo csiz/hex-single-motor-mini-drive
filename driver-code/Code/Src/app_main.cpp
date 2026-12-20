@@ -107,24 +107,18 @@ static inline void control_mode_drive_schedule(hex_mini_drive::DriveSchedule con
 
 
 static inline void start_calibration_series() {
-  // For the slow speed case we need to queue 2 commands, first jump to angle, then the static pwm.
+  // For static case we queue one command with static angle.
   if (calibration_instance.zero_speed) {
-    while(drive_state_queue.write_available() < 2) {/* block until space */};
-    drive_state_queue.write_at_offset(0, hex_mini_drive::DriveState{
-      .duration = 0,
-      .motor_flags = ENABLE_ALL_OUTPUTS,
-      .fast_speed = 0,
-      .slow_speed = calibration_instance.target_speed,
-    });
-    drive_state_queue.write_at_offset(1, hex_mini_drive::DriveState{
+    while(drive_state_queue.write_available() < 1) {/* block until space */};
+
+    drive_state_queue.write(hex_mini_drive::DriveState{
       .duration = calibration_parameters.instance_duration,
       .motor_flags = ENABLE_ALL_OUTPUTS,
       .fast_pwm = 0,
       .fast_speed = 0,
-      .slow_pwm = calibration_instance.target_pwm,
-      .slow_speed = 0,
+      .static_pwm = calibration_instance.target_pwm,
+      .static_angle = calibration_instance.target_speed,
     });
-    drive_state_queue.mark_written(2);
 
   // For the fast speed case we only queue one command and carry over the fast_angle.
   } else {
@@ -135,8 +129,8 @@ static inline void start_calibration_series() {
       .motor_flags = ENABLE_ALL_OUTPUTS,
       .fast_pwm = calibration_instance.target_pwm,
       .fast_speed = calibration_instance.target_speed,
-      .slow_pwm = 0,
-      .slow_speed = 0,
+      .static_pwm = 0,
+      .static_angle = 0,
     });
   }
 }
