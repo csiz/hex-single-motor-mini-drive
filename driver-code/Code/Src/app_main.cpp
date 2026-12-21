@@ -129,7 +129,7 @@ static inline void start_calibration_series() {
       .motor_flags = ENABLE_ALL_OUTPUTS,
       .fast_pwm = calibration_instance.target_pwm,
       .fast_speed = calibration_instance.target_speed,
-      .static_pwm = 0,
+      .static_pwm = calibration_parameters.zero_speed_pwm_max,
       .static_angle = 0,
     });
   }
@@ -509,10 +509,7 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
   // Switch to idle mode if the limit is hit, it's the job of the control mode to prepare before
   // the limit is overcome. But once it's hit we full emergency stop.
   if (undervoltage or overcurrent or overheating) control_mode_idle();
-
-  // Update calibration values
-  // -------------------------
-  calibrate_from_readout(readout);
+  else calibrate_from_readout(readout);
 
   // Update control
   // --------------
@@ -538,7 +535,7 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
     }
     // Run calibration routine.
     case ControlMode::CALIBRATE: {
-      if (is_idle) finish_calibration_series();
+      if (is_idle and calibration_instance.count != 0) finish_calibration_series();
       break;
     }
   }
@@ -689,6 +686,13 @@ void app_tick() {
         .message_code = hex_mini_drive::MessageCode::READOUT,
         .message_data = readout
       });
+
+      if (control_mode == ControlMode::CALIBRATE) {
+        queue_message(hex_mini_drive::Message{
+          .message_code = hex_mini_drive::MessageCode::CALIBRATION_INSTANCE,
+          .message_data = calibration_instance
+        });
+      }
     }
 
     // Post process for calibration, safety limits and advanced control.

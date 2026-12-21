@@ -33,6 +33,16 @@ static inline hex_mini_drive::CalibrationInstance init_calibration_instance(
     .average_current = 0.f,
     .average_residual_variance = 0.f,
     .gradients_dot = 0.f,
+    .u_current_zero = 0.f,
+    .v_current_zero = 0.f,
+    .w_current_zero = 0.f,
+    .dc_resistance = 0.f,
+    .ac_resistance = 0.f,
+    .inductance = 0.f,
+    .inductance_saliency = 0.f,
+    .saliency_angle = 0.f,
+    .hysteresis_factor = 0.f,
+    .hysteresis_angle = 0.f
   };
 }
 
@@ -109,18 +119,75 @@ static inline void calibrate_from_readout(hex_mini_drive::Readout const& readout
   // Update calibration parameters
   // -----------------------------
 
-
-  // const bool zero_speed = calibration_instance.target_speed == 0.0f;
-
   // TODO: what to do about the checks, we can't edit the interrupt readout.
   // if(not std::isfinite(calibration_instance.resistance) {
   //   ...
   // }
 
+  const float static_voltage = readout.static_pwm * pwm_to_voltage;
 
-  // Count how often we see enough current to meaningfully calibrate resistance (we still have to do it, but we mark it as uncertain).
+  const bool static_excited = square(readout.static_current_magnitude) > 4 * readout.residual_variance;
 
+  const float dc_resistance = static_voltage / (static_excited ? readout.static_current_magnitude : std::numeric_limits<float>::infinity());
 
+  const float fast_voltage = readout.fast_pwm * pwm_to_voltage;
+
+  const bool resistance_excited = square(readout.fast_current_magnitude) > 4 * readout.residual_variance;
+
+  const float inverse_fast_current = 1.0f / (resistance_excited ? readout.fast_current_magnitude : std::numeric_limits<float>::infinity());
+
+  const float ac_resistance = fast_voltage * inverse_fast_current * get_cos(readout.fast_current_angle);
+
+  const float fast_speed_radians = readout.fast_speed * angle_units_to_radians;
+
+  const int32_t fast_speed_sign = sign(fast_speed_radians);
+
+  const float abs_fast_speed_radians = fast_speed_radians * fast_speed_sign;
+
+  const int32_t adjusted_fast_current_angle = readout.fast_current_angle * fast_speed_sign;
+
+  // We are driving at too low of a speed if we're within the DC resistance observer rate.
+  const bool low_speed = abs_fast_speed_radians > calibration_parameters.dc_resistance_ki;
+
+  const float inductance_scaling = seconds_per_pwm / (low_speed ? abs_fast_speed_radians : std::numeric_limits<float>::infinity());
+
+  const float inductance = -fast_voltage * inverse_fast_current * inductance_scaling * fast_speed_sign * get_sin(readout.fast_current_angle);
+
+  const bool saliency_excited = square(readout.n1fast_current_magnitude) > 4 * readout.residual_variance;
+
+  const float inductance_saliency = saliency_excited * fast_voltage * readout.n1fast_current_magnitude * inductance_scaling * square(inverse_fast_current);
+
+  const int32_t saliency_angle = readout.n1fast_current_angle + adjusted_fast_current_angle;
+
+  // For hysteresis we are only interested in the angle, but let's compute it anyway.
+  const bool hysteresis_excited = square(readout.p2fast_current_magnitude) > readout.residual_variance;
+
+  const float hysteresis_factor = hysteresis_excited * readout.p2fast_current_magnitude * inductance_scaling * square(inverse_fast_current);
+
+  // The last angle should be the resistance/inductance at 2x the speed, but it's close enough to use the measured one at 1x speed.
+  const int32_t hysteresis_angle = half_circle - 3 * fast_speed_radians - readout.p2fast_current_angle - adjusted_fast_current_angle;
+
+  calibration_instance.resistance_excited = resistance_excited;
+  calibration_instance.inductance_excited = saliency_excited;
+  calibration_instance.hysteresis_excited = hysteresis_excited;
+
+  const float alpha = 0.25f;
+
+  calibration_instance.dc_resistance = ewma(calibration_instance.dc_resistance, dc_resistance, alpha);
+  calibration_instance.ac_resistance = ewma(calibration_instance.ac_resistance, ac_resistance, alpha);
+  calibration_instance.inductance = ewma(calibration_instance.inductance, inductance, alpha);
+  calibration_instance.inductance_saliency = ewma(calibration_instance.inductance_saliency, inductance_saliency, alpha);
+  calibration_instance.hysteresis_factor = ewma(calibration_instance.hysteresis_factor, hysteresis_factor, alpha);
+  calibration_instance.saliency_angle = saliency_angle;
+  calibration_instance.hysteresis_angle = hysteresis_angle;
+  
+
+  // Check for stability
+  // -------------------
+
+  // Haha, nope, the ewma should stabilize within 2 * 1/ki steps.
+
+  // TODO: do we need this below?
   // Keep track of total unexplained variance.
   // const float gradients_dot = (
   //   square_current * square(readout.resistance_gradient) +
@@ -133,18 +200,4 @@ static inline void calibrate_from_readout(hex_mini_drive::Readout const& readout
 
   // calibration_instance.gradients_dot = ewma(calibration_instance.gradients_dot, gradients_dot, calibration_parameters.stats_ki);
 
-  // calibration_instance.resistance = readout.resistance;
-  // calibration_instance.inductance = readout.inductance;
-  // calibration_instance.inductance_saliency = readout.inductance_saliency;
-  // calibration_instance.hysteresis_loss = readout.hysteresis_loss;
-  // calibration_instance.saliency_angle = readout.saliency_angle;
-  // calibration_instance.hysteresis_angle = readout.hysteresis_angle;
-  
-
-
-
-  // Check for stability
-  // -------------------
-  
-  // Haha, nope, the ewma should stabilize within 2 * 1/ki steps.
 }

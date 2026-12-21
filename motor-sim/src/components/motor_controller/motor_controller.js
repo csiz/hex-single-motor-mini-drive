@@ -243,6 +243,7 @@ export class MotorController {
         this.calibration_instance = message;
         const {target_speed, target_pwm} = message;
         this.calibration_series.set(`{speed: ${target_speed}, pwm: ${target_pwm}}`, message);
+        console.log(message);
         break;
       }
       case MessageCode.CALIBRATION_PARAMETERS: {
@@ -261,7 +262,7 @@ export class MotorController {
         // transmission order is preserved, we should receive the new calibration data just ahead
         // of the corresponding readout.
 
-        message = parse_readout({...this.info, ...bare_message}, last_message);
+        message = parse_readout({...this.info, ...this.calibration_instance, ...bare_message}, last_message);
         // Store readout data up to some maximum size. Allows us to easily plot and analyse data samples.
         this.data = capped_push(this.data, message, max_data_length);
         break;

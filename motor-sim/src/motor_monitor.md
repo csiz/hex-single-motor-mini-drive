@@ -1131,7 +1131,8 @@ const plot_resistance_calibration = plot_lines({
   x_label: "Time (ms)",
   y_label: "Resistance (Ohms)",
   channels: [
-    {y: "resistance", label: "Phase Resistance", color: colors.u},
+    {y: "ac_resistance", label: "AC Resistance", color: colors_categories[0]},
+    {y: "dc_resistance", label: "DC Resistance", color: colors_categories[4]},
   ],
   curve,
 });
@@ -1144,9 +1145,9 @@ const plot_inductance_calibration = plot_lines({
   x_label: "Time (ms)",
   y_label: "Inductance (H)",
   channels: [
-    {y: "inductance", label: "Phase Inductance", color: colors.v},
-    {y: "inductance_saliency", label: "Inductance Saliency", color: colors.w},
-    {y: "hysteresis_factor", label: "Hysteresis Loss", color: colors.w},
+    {y: "inductance", label: "Phase Inductance", color: colors_categories[1]},
+    {y: "inductance_saliency", label: "Inductance Saliency", color: colors_categories[2]},
+    {y: "hysteresis_factor", label: "Hysteresis Factor", color: colors_categories[3]},
   ],
   curve,
 });
@@ -1469,7 +1470,8 @@ const calibration_series_resistance_plot = plot_lines({
   x_label: "Probing Frequency",
   y_label: "Calibration Parameters",
   channels: [
-    {y: "resistance", label: "Phase Resistance", color: colors_categories[0]},
+    {y: "ac_resistance", label: "AC Resistance", color: colors_categories[0]},
+    {y: "dc_resistance", label: "DC Resistance", color: colors_categories[4]},
   ],
   default_draw: draw_circles_of_size(function(d) { return 2 * Math.sqrt(d.target_pwm / 64.0); }),
 });
@@ -1483,9 +1485,9 @@ const calibration_series_inductance_plot = plot_lines({
   x_label: "Probing Frequency",
   y_label: "Calibration Parameters",
   channels: [
-    {y: (d) => (d.inductance_excited > 0) ? d.inductance : null, label: "Phase Inductance", color: colors_categories[2]},
-    {y: (d) => (d.inductance_excited > 0) ? d.inductance_saliency : null, label: "Inductance Saliency", color: colors_categories[4]},
-    {y: (d) => (d.hysteresis_excited > 0) ? d.hysteresis_factor : null, label: "Hysteresis Loss", color: colors_categories[6]},
+    {y: (d) => (d.inductance_excited > 0) ? d.inductance : null, label: "Phase Inductance", color: colors_categories[1]},
+    {y: (d) => (d.inductance_excited > 0) ? d.inductance_saliency : null, label: "Inductance Saliency", color: colors_categories[2]},
+    {y: (d) => (d.hysteresis_excited > 0) ? d.hysteresis_factor : null, label: "Hysteresis Loss", color: colors_categories[3]},
 
   ],
   default_draw: draw_circles_of_size(function(d) { return 2 * Math.sqrt(d.target_pwm / 64.0); }),
@@ -1537,7 +1539,8 @@ const calibration_series_static_resistance_plot = plot_lines({
   x_label: "Probing PWM",
   y_label: "Calibration Parameters",
   channels: [
-    {y: "resistance", label: "Phase Resistance", color: colors_categories[0]},
+    {y: "ac_resistance", label: "AC Resistance", color: colors_categories[0]},
+    {y: "dc_resistance", label: "DC Resistance", color: colors_categories[1]},
     {y: "average_current", label: "Avg Current", color: colors_categories[4]},
     {y: "average_drive_voltage", label: "Avg Drive Voltage", color: colors_categories[5]},
     {y: "average_residual_stdev", label: "Avg Error", color: colors_categories[6]},
