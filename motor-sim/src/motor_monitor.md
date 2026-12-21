@@ -959,8 +959,8 @@ const plot_speed = plot_lines({
     {y: "speed", label: "Magnet Angular Speed", color: colors_categories[0]},
     {y: "fast_speed", label: "Fast PWM Speed", color: colors_categories[1]},
     {y: "emf_speed", label: "EMF Current Angular Speed", color: colors_categories[2]},
-    {y: (d) => d.saliency_speed / 2, label: "Half Saliency Speed", color: colors_categories[4]},
     {y: (d) => d.emf_angle_fix ? d.emf_speed_stdev : null, label: "EMF Speed stdev", color: colors_categories[3]},
+    {y: (d) => d.saliency_speed / 2, label: "Half Saliency Speed", color: colors_categories[4]},
   ],
   curve,
 });

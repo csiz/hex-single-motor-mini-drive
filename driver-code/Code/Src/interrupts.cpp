@@ -464,7 +464,7 @@ void ADC1_2_IRQHandler(void){
     if (drive_state_queue.read_available()) {
         auto const& drive_state = drive_state_queue.peek();
 
-        readout.duration_remaining = drive_state.duration - 1;
+        readout.duration_remaining = drive_state.duration;
         readout.motor_flags = drive_state.motor_flags;
         readout.fast_pwm = drive_state.fast_pwm;
         readout.fast_speed = drive_state.fast_speed;
