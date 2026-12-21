@@ -376,8 +376,6 @@ export function parse_calibration_instance(bare_calibration_instance){
   return {
     ...bare_calibration_instance,
     target_speed: speed_units_to_rotations_per_millisecond(bare_calibration_instance.target_speed),
-    average_drive_voltage: bare_calibration_instance.average_drive_voltage,
-    average_current: bare_calibration_instance.average_current,
     average_residual_stdev: Math.sqrt(bare_calibration_instance.average_residual_variance),
     gradients_dot: Math.sign(bare_calibration_instance.gradients_dot) * Math.sqrt(Math.abs(bare_calibration_instance.gradients_dot)),
     saliency_angle: angle_units_to_radians(bare_calibration_instance.saliency_angle),

@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.290.0";
+constexpr char const* VERSION_STRING = "0.296.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -478,6 +478,8 @@ struct Info {
   float adc_update_rate;
   // Average size of the readout batch processed per main loop iteration.
   float average_buffer_fill_rate;
+  // Slow running average of continuous current.
+  float continuous_current;
 };
 
 static inline void write_Info(uint8_t * buffer, Info const& value) {
@@ -487,6 +489,8 @@ static inline void write_Info(uint8_t * buffer, Info const& value) {
   write_float32(buffer + offset, value.adc_update_rate);;
   offset += 4;
   write_float32(buffer + offset, value.average_buffer_fill_rate);;
+  offset += 4;
+  write_float32(buffer + offset, value.continuous_current);;
   offset += 4;
 }
 static inline Info read_Info(uint8_t const* buffer) {
@@ -499,6 +503,8 @@ static inline Info read_Info(uint8_t const* buffer) {
   result.adc_update_rate = read_float32(buffer + offset);
   offset += 4;
   result.average_buffer_fill_rate = read_float32(buffer + offset);
+  offset += 4;
+  result.continuous_current = read_float32(buffer + offset);
   offset += 4;
   return result;
 }
@@ -613,8 +619,16 @@ struct CalibrationInstance {
   float average_residual_variance;
   // Dot product of gradients.
   float gradients_dot;
-  // Measured phase resistance.
-  float resistance;
+  // Estimated zero-current offset for the U phase.
+  float u_current_zero;
+  // Estimated zero-current offset for the V phase.
+  float v_current_zero;
+  // Estimated zero-current offset for the W phase.
+  float w_current_zero;
+  // Estimated baseline resistance of the motor coils.
+  float dc_resistance;
+  // AC resistance of the motor coils.
+  float ac_resistance;
   // Measured inductance value for each phase.
   float inductance;
   // Measured inductance saliency bias.
@@ -651,7 +665,15 @@ static inline void write_CalibrationInstance(uint8_t * buffer, CalibrationInstan
   offset += 4;
   write_float32(buffer + offset, value.gradients_dot);;
   offset += 4;
-  write_float32(buffer + offset, value.resistance);;
+  write_float32(buffer + offset, value.u_current_zero);;
+  offset += 4;
+  write_float32(buffer + offset, value.v_current_zero);;
+  offset += 4;
+  write_float32(buffer + offset, value.w_current_zero);;
+  offset += 4;
+  write_float32(buffer + offset, value.dc_resistance);;
+  offset += 4;
+  write_float32(buffer + offset, value.ac_resistance);;
   offset += 4;
   write_float32(buffer + offset, value.inductance);;
   offset += 4;
@@ -691,7 +713,15 @@ static inline CalibrationInstance read_CalibrationInstance(uint8_t const* buffer
   offset += 4;
   result.gradients_dot = read_float32(buffer + offset);
   offset += 4;
-  result.resistance = read_float32(buffer + offset);
+  result.u_current_zero = read_float32(buffer + offset);
+  offset += 4;
+  result.v_current_zero = read_float32(buffer + offset);
+  offset += 4;
+  result.w_current_zero = read_float32(buffer + offset);
+  offset += 4;
+  result.dc_resistance = read_float32(buffer + offset);
+  offset += 4;
+  result.ac_resistance = read_float32(buffer + offset);
   offset += 4;
   result.inductance = read_float32(buffer + offset);
   offset += 4;
@@ -1146,35 +1176,25 @@ struct ControlParameters {
   int16_t motor_direction;
   // Time interval in pwm periods to probe the saliency angle when it's too noisy to update the angle from emf.
   uint16_t angle_probing_interval;
+  // Duration of an angle probing sweep for HFI.
+  uint32_t angle_probing_duration;
   // PWM magnitude used for angle probing with HFI (High-Frequency Injection).
   float angle_probing_pwm;
-  // Duration of an angle probing sweep for HFI (the full probe has 4 sweeps).
-  uint32_t angle_probing_sweep_duration;
   // Angular speed used for HFI probing (in integer angle units per pwm cycle).
   int32_t angle_probing_speed;
   // Minimum VCC voltage for the MOSFETs (including the MOSFET driver) to work properly. We may
   // also set this as the minimum battery voltage to not damage the Li-ion battery pack.
   float vcc_undervoltage;
-  // Maximum resistive power that can be dissipated in the motor coils.
-  float max_resistive_power;
-  // Maximum power draw from the battery (proxy for maximum current).
-  float max_power_draw;
-  // Resistive power long duration average observer gain.
-  float resistive_power_ki;
-  // Power draw long duration average observer gain.
-  float power_draw_ki;
-  // Integral gain for the hall angle adjustment (0 to ignore).
-  float angle_from_hall_ki;
+  // Maximum current for continuous operation.
+  float max_continuous_current;
+  // Continuous current observer gain.
+  float continuous_current_ki;
   // Lead angle integral gain for efficient driving.
   float lead_angle_control_ki;
   // Torque control gain.
   float torque_control_ki;
   // Torque control feedforward gain.
   float torque_control_kff;
-  // Battery power control gain.
-  float battery_power_control_ki;
-  // Battery power control feedforward gain.
-  float battery_power_control_kff;
   // Speed control gain.
   float speed_control_ki;
   // Speed control feedforward gain.
@@ -1199,33 +1219,23 @@ static inline void write_ControlParameters(uint8_t * buffer, ControlParameters c
   offset += 2;
   write_uint16(buffer + offset, value.angle_probing_interval);;
   offset += 2;
-  write_float32(buffer + offset, value.angle_probing_pwm);;
+  write_uint32(buffer + offset, value.angle_probing_duration);;
   offset += 4;
-  write_uint32(buffer + offset, value.angle_probing_sweep_duration);;
+  write_float32(buffer + offset, value.angle_probing_pwm);;
   offset += 4;
   write_int32(buffer + offset, value.angle_probing_speed);;
   offset += 4;
   write_float32(buffer + offset, value.vcc_undervoltage);;
   offset += 4;
-  write_float32(buffer + offset, value.max_resistive_power);;
+  write_float32(buffer + offset, value.max_continuous_current);;
   offset += 4;
-  write_float32(buffer + offset, value.max_power_draw);;
-  offset += 4;
-  write_float32(buffer + offset, value.resistive_power_ki);;
-  offset += 4;
-  write_float32(buffer + offset, value.power_draw_ki);;
-  offset += 4;
-  write_float32(buffer + offset, value.angle_from_hall_ki);;
+  write_float32(buffer + offset, value.continuous_current_ki);;
   offset += 4;
   write_float32(buffer + offset, value.lead_angle_control_ki);;
   offset += 4;
   write_float32(buffer + offset, value.torque_control_ki);;
   offset += 4;
   write_float32(buffer + offset, value.torque_control_kff);;
-  offset += 4;
-  write_float32(buffer + offset, value.battery_power_control_ki);;
-  offset += 4;
-  write_float32(buffer + offset, value.battery_power_control_kff);;
   offset += 4;
   write_float32(buffer + offset, value.speed_control_ki);;
   offset += 4;
@@ -1253,33 +1263,23 @@ static inline ControlParameters read_ControlParameters(uint8_t const* buffer) {
   offset += 2;
   result.angle_probing_interval = read_uint16(buffer + offset);
   offset += 2;
-  result.angle_probing_pwm = read_float32(buffer + offset);
+  result.angle_probing_duration = read_uint32(buffer + offset);
   offset += 4;
-  result.angle_probing_sweep_duration = read_uint32(buffer + offset);
+  result.angle_probing_pwm = read_float32(buffer + offset);
   offset += 4;
   result.angle_probing_speed = read_int32(buffer + offset);
   offset += 4;
   result.vcc_undervoltage = read_float32(buffer + offset);
   offset += 4;
-  result.max_resistive_power = read_float32(buffer + offset);
+  result.max_continuous_current = read_float32(buffer + offset);
   offset += 4;
-  result.max_power_draw = read_float32(buffer + offset);
-  offset += 4;
-  result.resistive_power_ki = read_float32(buffer + offset);
-  offset += 4;
-  result.power_draw_ki = read_float32(buffer + offset);
-  offset += 4;
-  result.angle_from_hall_ki = read_float32(buffer + offset);
+  result.continuous_current_ki = read_float32(buffer + offset);
   offset += 4;
   result.lead_angle_control_ki = read_float32(buffer + offset);
   offset += 4;
   result.torque_control_ki = read_float32(buffer + offset);
   offset += 4;
   result.torque_control_kff = read_float32(buffer + offset);
-  offset += 4;
-  result.battery_power_control_ki = read_float32(buffer + offset);
-  offset += 4;
-  result.battery_power_control_kff = read_float32(buffer + offset);
   offset += 4;
   result.speed_control_ki = read_float32(buffer + offset);
   offset += 4;
@@ -1358,7 +1358,7 @@ constexpr size_t message_size(MessageCode code) {
     case MessageCode::GET_VERSION: return 2;
     case MessageCode::VERSION: return 66;
     case MessageCode::READOUT: return 134;
-    case MessageCode::INFO: return 14;
+    case MessageCode::INFO: return 18;
     case MessageCode::STREAM_READOUTS: return 6;
     case MessageCode::GET_READOUTS_SNAPSHOT: return 6;
     case MessageCode::GET_INFO: return 2;
@@ -1372,13 +1372,13 @@ constexpr size_t message_size(MessageCode code) {
     case MessageCode::GET_CALIBRATION: return 2;
     case MessageCode::SET_CALIBRATION: return 50;
     case MessageCode::RESET_CALIBRATION: return 2;
-    case MessageCode::CALIBRATION_INSTANCE: return 58;
+    case MessageCode::CALIBRATION_INSTANCE: return 74;
     case MessageCode::CALIBRATION_PARAMETERS: return 118;
     case MessageCode::SET_CALIBRATION_PARAMETERS: return 118;
     case MessageCode::GET_CALIBRATION_PARAMETERS: return 2;
     case MessageCode::RESET_CALIBRATION_PARAMETERS: return 2;
-    case MessageCode::CONTROL_PARAMETERS: return 94;
-    case MessageCode::SET_CONTROL_PARAMETERS: return 94;
+    case MessageCode::CONTROL_PARAMETERS: return 74;
+    case MessageCode::SET_CONTROL_PARAMETERS: return 74;
     case MessageCode::GET_CONTROL_PARAMETERS: return 2;
     case MessageCode::RESET_CONTROL_PARAMETERS: return 2;
     case MessageCode::SAVE_SETTINGS_TO_FLASH: return 2;
@@ -1416,9 +1416,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::INFO: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::INFO));
-      if (max_size < 2 + 12) return 0;
+      if (max_size < 2 + 16) return 0;
       write_Info(buffer + 2, std::get<Info>(message.message_data));
-      return 14;
+      return 18;
     }
     case MessageCode::STREAM_READOUTS: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::STREAM_READOUTS));
@@ -1490,9 +1490,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::CALIBRATION_INSTANCE: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::CALIBRATION_INSTANCE));
-      if (max_size < 2 + 56) return 0;
+      if (max_size < 2 + 72) return 0;
       write_CalibrationInstance(buffer + 2, std::get<CalibrationInstance>(message.message_data));
-      return 58;
+      return 74;
     }
     case MessageCode::CALIBRATION_PARAMETERS: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::CALIBRATION_PARAMETERS));
@@ -1516,15 +1516,15 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::CONTROL_PARAMETERS: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::CONTROL_PARAMETERS));
-      if (max_size < 2 + 92) return 0;
+      if (max_size < 2 + 72) return 0;
       write_ControlParameters(buffer + 2, std::get<ControlParameters>(message.message_data));
-      return 94;
+      return 74;
     }
     case MessageCode::SET_CONTROL_PARAMETERS: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::SET_CONTROL_PARAMETERS));
-      if (max_size < 2 + 92) return 0;
+      if (max_size < 2 + 72) return 0;
       write_ControlParameters(buffer + 2, std::get<ControlParameters>(message.message_data));
-      return 94;
+      return 74;
     }
     case MessageCode::GET_CONTROL_PARAMETERS: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::GET_CONTROL_PARAMETERS));
@@ -1589,7 +1589,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::INFO: {
-      if (size != 2 + 12) return false;
+      if (size != 2 + 16) return false;
       message.message_data = read_Info(buffer + 2);
       return true;
     }
@@ -1659,7 +1659,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::CALIBRATION_INSTANCE: {
-      if (size != 2 + 56) return false;
+      if (size != 2 + 72) return false;
       message.message_data = read_CalibrationInstance(buffer + 2);
       return true;
     }
@@ -1684,12 +1684,12 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::CONTROL_PARAMETERS: {
-      if (size != 2 + 92) return false;
+      if (size != 2 + 72) return false;
       message.message_data = read_ControlParameters(buffer + 2);
       return true;
     }
     case MessageCode::SET_CONTROL_PARAMETERS: {
-      if (size != 2 + 92) return false;
+      if (size != 2 + 72) return false;
       message.message_data = read_ControlParameters(buffer + 2);
       return true;
     }

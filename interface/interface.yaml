@@ -379,6 +379,10 @@ definitions:
         type: float32
         doc: Average size of the readout batch processed per main loop iteration.
 
+      continuous_current:
+        type: float32
+        doc: Slow running average of continuous current.
+
   Calibration:
     doc: Final calibration values used during live control of the motor.
 
@@ -469,9 +473,21 @@ definitions:
       gradients_dot:
         type: float32
         doc: Dot product of gradients.
-      resistance:
+      u_current_zero:
         type: float32
-        doc: Measured phase resistance.
+        doc: Estimated zero-current offset for the U phase.
+      v_current_zero:
+        type: float32
+        doc: Estimated zero-current offset for the V phase.
+      w_current_zero:
+        type: float32
+        doc: Estimated zero-current offset for the W phase.
+      dc_resistance:
+        type: float32
+        doc: Estimated baseline resistance of the motor coils.
+      ac_resistance:
+        type: float32
+        doc: AC resistance of the motor coils.
       inductance:
         type: float32
         doc: Measured inductance value for each phase.
@@ -710,6 +726,7 @@ definitions:
         type: float32
         doc: Max PWM at zero speed.
 
+
   ControlParameters:
     doc: |
       Parameters used in the motor control loop; for detailed descriptions check the
@@ -733,13 +750,13 @@ definitions:
         type: uint16
         doc: Time interval in pwm periods to probe the saliency angle when it's too noisy to update the angle from emf.
         
+      angle_probing_duration:
+        type: uint32
+        doc: Duration of an angle probing sweep for HFI.
+
       angle_probing_pwm:
         type: float32
         doc: PWM magnitude used for angle probing with HFI (High-Frequency Injection).
-
-      angle_probing_sweep_duration:
-        type: uint32
-        doc: Duration of an angle probing sweep for HFI (the full probe has 4 sweeps).
 
       angle_probing_speed:
         type: int32
@@ -751,30 +768,17 @@ definitions:
           Minimum VCC voltage for the MOSFETs (including the MOSFET driver) to work properly. We may
           also set this as the minimum battery voltage to not damage the Li-ion battery pack.
 
-      max_resistive_power:
+      max_continuous_current:
         type: float32
-        doc: Maximum resistive power that can be dissipated in the motor coils.
+        doc: Maximum current for continuous operation.
 
-      max_power_draw:
+      continuous_current_ki:
         type: float32
-        doc: Maximum power draw from the battery (proxy for maximum current).
-      
-      resistive_power_ki:
-        type: float32
-        doc: Resistive power long duration average observer gain.
-
-      power_draw_ki:
-        type: float32
-        doc: Power draw long duration average observer gain.
-
-      angle_from_hall_ki:
-        type: float32
-        doc: Integral gain for the hall angle adjustment (0 to ignore).
+        doc: Continuous current observer gain.
 
       lead_angle_control_ki:
         type: float32
         doc: Lead angle integral gain for efficient driving.
-
 
       torque_control_ki:
         type: float32
@@ -783,14 +787,6 @@ definitions:
       torque_control_kff:
         type: float32
         doc: Torque control feedforward gain.
-
-      battery_power_control_ki:
-        type: float32
-        doc: Battery power control gain.
-
-      battery_power_control_kff:
-        type: float32
-        doc: Battery power control feedforward gain.
 
       speed_control_ki:
         type: float32

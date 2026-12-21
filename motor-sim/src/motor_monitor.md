@@ -1745,13 +1745,13 @@ const control_parameters_input = Object.fromEntries(
       label: "Angle Probing Interval",
       description: "Interval at which we do the saliency angle probing (when we don't have EMF).",
     }],
+    ["angle_probing_duration", {
+      label: "Angle Probing Duration",
+      description: "Duration of the sweep during angle probing."
+    }],
     ["angle_probing_pwm", {
       label: "Angle Probing PWM",
       description: "PWM used during angle probing."
-    }],
-    ["angle_probing_sweep_duration", {
-      label: "Angle Probing Sweep Duration",
-      description: "Duration of the sweep during angle probing."
     }],
     ["angle_probing_speed", {
       label: "Angle Probing Angular Speed",
@@ -1761,25 +1761,13 @@ const control_parameters_input = Object.fromEntries(
       label: "VCC Undervoltage Threshold",
       description: "Threshold for VCC undervoltage detection. Below this voltage we consider the supply to be too low."
     }],
-    ["max_resistive_power", {
-      label: "Maximum Resistive Power",
-      description: "Maximum resistive power allowed. This is a proxy for the maximum temperature of the motor coils."
+    ["max_continuous_current", {
+      label: "Maximum Continuous Current",
+      description: "Maximum current for continuous operation."
     }],
-    ["max_power_draw", {
-      label: "Max Power Draw",
-      description: "Maximum power draw allowed. This is a proxy for the maximum current draw at constant supply voltage."
-    }],
-    ["resistive_power_ki", {
-      label: "Resistive Power KI",
-      description: "Resistive power integral gain. How fast we average the resistive power to avoid spikes."
-    }],
-    ["power_draw_ki", {
-      label: "Power Draw KI",
-      description: "Power draw integral gain. How fast we average the power draw to avoid spikes."
-    }],
-    ["angle_from_hall_ki", {
-      label: "Position adjustment from hall angle KI", 
-      description: "Integral gain for the angle adjustment based on the hall sensors."
+    ["continuous_current_ki", {
+      label: "Continuous Current KI",
+      description: "Continuous current observer gain."
     }],
     ["lead_angle_control_ki", {
       label: "Lead Angle Control KI",
@@ -1792,14 +1780,6 @@ const control_parameters_input = Object.fromEntries(
     ["torque_control_kff", {
       label: "Torque Control KFF",
       description: "Torque control feedforward gain. Controls how much we drive the PWM based on the desired torque."
-    }],
-    ["battery_power_control_ki", {
-      label: "Battery Power Control KI",
-      description: "Battery power control gain. Controls how fast we adjust the PWM to achieve the desired battery power."
-    }],
-    ["battery_power_control_kff", {
-      label: "Battery Power Control KFF",
-      description: "Battery power control feedforward gain. Controls how much we drive the PWM based on the desired battery power."
     }],
     ["speed_control_ki", {
       label: "Speed Control KI",

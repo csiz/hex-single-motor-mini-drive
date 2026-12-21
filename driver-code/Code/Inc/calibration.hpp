@@ -52,20 +52,33 @@ static inline void calibrate_from_readout(hex_mini_drive::Readout const& readout
   // motor is in a stopped state. We then run the calibration at various frequencies and check the
   // response assuming the motor is stationary and not generating any EMF voltage.
 
-  // Stop calibration updates when we are undervoltage or overcurrent, we won't get accurate readings.
-  const bool undervoltage = readout.vcc_voltage < control_parameters.vcc_undervoltage;
-
-  // Our current sensors can't read over this limit.
-  const bool overcurrent = (square(readout.x_current) + square(readout.y_current)) > max_drive_current_square;
-
   // Because our best source of voltage information is the drive voltage we also need to make sure
   // we are driving with enough power to get any information.
   const bool idle = (readout.fast_pwm == 0) & (readout.static_pwm == 0);
-
-  // Skip the calibration update if we are not in a good state.
-  if (undervoltage or overcurrent or idle) return;
-
   
+  // Only track the zero offset while we are not actively driving.
+  if (idle) {
+    const auto currents = abc_transform(
+      {readout.x_current, readout.y_current}, 
+      readout.zero_current
+    );
+
+    // Finally if there's nothing unusual going on, we can update the zero offset for the currents.
+    calibration_instance.u_current_zero = clip_to(
+      -calibration_parameters.current_offset_maximum, calibration_parameters.current_offset_maximum, 
+      calibration_instance.u_current_zero + std::get<0>(currents) * calibration_parameters.zero_current_ki
+    );
+    calibration_instance.v_current_zero = clip_to(
+      -calibration_parameters.current_offset_maximum, calibration_parameters.current_offset_maximum, 
+      calibration_instance.v_current_zero + std::get<1>(currents) * calibration_parameters.zero_current_ki
+    );
+    calibration_instance.w_current_zero = clip_to(
+      -calibration_parameters.current_offset_maximum, calibration_parameters.current_offset_maximum, 
+      calibration_instance.w_current_zero + std::get<2>(currents) * calibration_parameters.zero_current_ki
+    );
+
+    return;
+  }
   // From now on we are definitely calibrating.
 
   // Calculate statistics

@@ -66,10 +66,6 @@ constexpr uint16_t max_duration = 0xFFFF;
 // Inverse for fast math.
 constexpr float max_drive_current_inverse = 1.f / max_drive_current;
 
-// Inverse for fast math.
-constexpr float max_drive_power_inverse = 1.f / max_drive_power;
-
-constexpr float max_drive_current_square = square(max_drive_current);
 
 // Unit definitions
 // ----------------
@@ -448,23 +444,17 @@ const hex_mini_drive::ControlParameters default_control_parameters = {
     .angle_zero = 0,
     .motor_direction = +1, // Option to flip the motor direction.
     .angle_probing_interval = 0.010f * pwm_cycles_per_second,
+    .angle_probing_duration = 48,
     .angle_probing_pwm = 48.0f,
-    .angle_probing_sweep_duration = 48,
     .angle_probing_speed = angle_base / 12,
 
     .vcc_undervoltage = 8.0f,
-    .max_resistive_power = 16.0f,
-    .max_power_draw = max_drive_power,
-    .resistive_power_ki = std::pow(2, -12),
-    .power_draw_ki = std::pow(2, -10),
-    .angle_from_hall_ki = std::pow(2, -4),
+    .max_continuous_current = 5.0f,
+    .continuous_current_ki = std::pow(2, -12),
     .lead_angle_control_ki = std::pow(2, -8),
 
     .torque_control_ki = 1.0f,
     .torque_control_kff = 0.1f,
-
-    .battery_power_control_ki = 4.0f,
-    .battery_power_control_kff = 0.1f,
 
     .speed_control_ki = 5.0f * angle_base_inverse,
     .speed_control_kff = 0.1f,
@@ -474,6 +464,4 @@ const hex_mini_drive::ControlParameters default_control_parameters = {
     .seek_ki = std::pow(2, -16),
     .seek_kp = 1.0f,
     .seek_kd = 0.0f,
-
-
 };

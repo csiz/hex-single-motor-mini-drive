@@ -482,44 +482,53 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
 
   last_readout_number = readout.readout_number;
 
+  // Limits!
+  // -------
+
+  // Calculate slowly varying averages of the current. This is resistive power and represents
+  // the energy dissipated in the motor coils which should be proportional to temperature rise.
+  info.continuous_current = ewma(
+    info.continuous_current,
+    readout.average_current,
+    control_parameters.continuous_current_ki
+  );
+
+
+  // Safety Limits
+  // -------------
+
+  // The MOSFETs won't be working correctly if the driver doesn't have enough voltage.
+  const bool undervoltage = readout.vcc_voltage < control_parameters.vcc_undervoltage;
+
+  // Our current sensors can't read over the max current limit.
+  const bool overcurrent = readout.average_current > max_drive_current;
+
+  // Our motor is likely overheating if the slowly averaging current reaches this point.
+  const bool overheating = info.continuous_current > control_parameters.max_continuous_current;
+  
+  // Switch to idle mode if the limit is hit, it's the job of the control mode to prepare before
+  // the limit is overcome. But once it's hit we full emergency stop.
+  if (undervoltage or overcurrent or overheating) control_mode_idle();
+
+  // Update calibration values
+  // -------------------------
+  calibrate_from_readout(readout);
 
   // Update control
   // --------------
 
-  const bool emf_fix = readout.state_flags & emf_fix_bit_mask;
-
+  const bool is_idle = not readout.duration_remaining and not drive_state_queue.read_available();
 
   // Keep track of the control mode and send drive_state commands to the interrupt loop if required.
   switch(control_mode) {
     // Do nothing while in IDLE mode.
     case ControlMode::IDLE: {
-      // Only track the zero offset while there is no noticeable current being measured.
-      if (not emf_fix) {
-        const auto currents = abc_transform(
-          {readout.x_current, readout.y_current}, 
-          readout.zero_current
-        );
-
-        // Finally if there's nothing unusual going on, we can update the zero offset for the currents.
-        calibration.u_current_zero = clip_to(
-          -calibration_parameters.current_offset_maximum, calibration_parameters.current_offset_maximum, 
-          calibration.u_current_zero + std::get<0>(currents) * calibration_parameters.zero_current_ki
-        );
-        calibration.v_current_zero = clip_to(
-          -calibration_parameters.current_offset_maximum, calibration_parameters.current_offset_maximum, 
-          calibration.v_current_zero + std::get<1>(currents) * calibration_parameters.zero_current_ki
-        );
-        calibration.w_current_zero = clip_to(
-          -calibration_parameters.current_offset_maximum, calibration_parameters.current_offset_maximum, 
-          calibration.w_current_zero + std::get<2>(currents) * calibration_parameters.zero_current_ki
-        );
-      }
       break;
     }
     
     // Switch back to idle when the drive schedule has completed.
     case ControlMode::DRIVE_SCHEDULE: {
-      if (not readout.duration_remaining) control_mode = ControlMode::IDLE;
+      if (is_idle) control_mode = ControlMode::IDLE;
       break;
     }
     // Seek a particular position.
@@ -529,22 +538,12 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
     }
     // Run calibration routine.
     case ControlMode::CALIBRATE: {
-      if (not readout.duration_remaining) {
-        finish_calibration_series();
-      }
-      calibrate_from_readout(readout);
+      if (is_idle) finish_calibration_series();
       break;
     }
   }
 
-  // Current offsets
-  // ---------------
-
-  // Track the zero current offsets in the main loop.
-
-
-  
-
+  // Readout processed.
 }
 
 
@@ -597,9 +596,7 @@ void app_tick() {
   // Slow sensor updates
   // -------------------
 
-  // Read new data from the hall sensors.
-  // const uint8_t hall_state = read_hall_sensors_state();
-    
+
 
   // Comms update
   // ------------
@@ -653,6 +650,7 @@ void app_tick() {
   const size_t readouts_available = readout_history_queue.read_available();
 
   info.average_buffer_fill_rate += (readouts_available - info.average_buffer_fill_rate) * 0.1f;
+
 
   // TODO: Adjust readout?
   // --------------
@@ -795,42 +793,6 @@ void app_tick() {
 // const float total_power = resistive_power + emf_power;
 
 
-// // Limits!
-// // -------
-
-// // Calculate slowly varying averages of the resistive power; this represents the energy
-// // dissipated in the motor coils which should be proportional to the temperature rise.
-// // Update the higher resolution observer.
-// readout.resistive_power_average = (
-//     readout.resistive_power_average + 
-//     (resistive_power - readout.resistive_power_average) * control_parameters.resistive_power_ki
-// );
-
-// // Calculate slowly varying averages of the total power; this represents the energy
-// // drawn from the battery. At constant voltage, this is proportional to the current drawn.
-// readout.total_power_average = (
-//     readout.total_power_average + 
-//     (total_power - readout.total_power_average) * control_parameters.power_draw_ki
-// );
-
-// // Safety Limits
-// // -------------
-// // Reduce the maximum output PWM to keep within safe limits:
-// // 1. The MOSFET drivers need to be kept in their operating voltage range. Reduce PWM to
-// // let the battery recharge our local capacitors.
-// // 2. The resistive power heats up the motor coils. Keep it under a threshold to avoid overheating.
-// // 3. The total power is a good proxy for total current consumed from the battery.
-// // 
-// // The penalty should normally be negative indicating we can increase the PWM.
-// const bool pwm_too_high = (
-//     (readout.vcc_voltage < control_parameters.vcc_undervoltage) or
-//     (readout.resistive_power_average > control_parameters.max_resistive_power) or
-//     (readout.total_power_average > control_parameters.max_power_draw)
-// );
-
-// const float pwm_penalty = (0.1f - 1.f * pwm_too_high);
-
-// readout.live_max_pwm = clip_to(0, pwm_max, readout.live_max_pwm + pwm_penalty);
 
 // TODO: fix the breaking logic or maybe make it a special command from the main loop.
 // Hmm, maybe we can use the driver_state.angle_value being opposite of angular_speed
