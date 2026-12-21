@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.287.0";
+constexpr char const* VERSION_STRING = "0.290.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -127,13 +127,13 @@ constexpr int32_t CLOCK_FREQUENCY = 144000000;
 
 constexpr int32_t PWM_BASE = 3072;
 
-constexpr uint8_t ENABLE_U_OUTPUT = 1;
+constexpr uint8_t DISABLE_U_OUTPUT = 1;
 
-constexpr uint8_t ENABLE_V_OUTPUT = 2;
+constexpr uint8_t DISABLE_V_OUTPUT = 2;
 
-constexpr uint8_t ENABLE_W_OUTPUT = 4;
+constexpr uint8_t DISABLE_W_OUTPUT = 4;
 
-constexpr uint8_t ENABLE_Z_OUTPUT = 8;
+constexpr uint8_t DISABLE_Z_OUTPUT = 8;
 
 // Version information of the driver.
 using Version = std::array<uint8_t, 64>;
@@ -709,8 +709,8 @@ static inline CalibrationInstance read_CalibrationInstance(uint8_t const* buffer
 struct DriveState {
   // Time in pwm periods to drive the motor before stopping.
   uint16_t duration;
-  // Number of readouts to store.
-  uint8_t store_readouts;
+  // Flag to reset the fast_angle to static_angle.
+  uint8_t reset_angle;
   // Flags controlling the behavior of the motor drive.
   uint8_t motor_flags;
   // PWM or current value to use for driving the motor open loop.
@@ -727,7 +727,7 @@ static inline void write_DriveState(uint8_t * buffer, DriveState const& value) {
   size_t offset = 0;
   write_uint16(buffer + offset, value.duration);;
   offset += 2;
-  write_uint8(buffer + offset, value.store_readouts);;
+  write_uint8(buffer + offset, value.reset_angle);;
   offset += 1;
   write_uint8(buffer + offset, value.motor_flags);;
   offset += 1;
@@ -747,7 +747,7 @@ static inline DriveState read_DriveState(uint8_t const* buffer) {
   
   result.duration = read_uint16(buffer + offset);
   offset += 2;
-  result.store_readouts = read_uint8(buffer + offset);
+  result.reset_angle = read_uint8(buffer + offset);
   offset += 1;
   result.motor_flags = read_uint8(buffer + offset);
   offset += 1;

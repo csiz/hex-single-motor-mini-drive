@@ -83,7 +83,7 @@ ControlMode control_mode = ControlMode::DRIVE_SCHEDULE;
 // Switch to idle control mode and cancel any ongoing mode.
 static inline void control_mode_idle(){
   while(drive_state_queue.write_available() < 1) {/* block until space */};
-  drive_state_queue.write(breaking_drive_state);
+  drive_state_queue.write(hex_mini_drive::DriveState{});
   control_mode = ControlMode::IDLE;
 }
 

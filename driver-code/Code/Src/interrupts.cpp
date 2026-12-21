@@ -465,10 +465,10 @@ void ADC1_2_IRQHandler(void){
         auto const& drive_state = drive_state_queue.peek();
 
         readout.duration_remaining = drive_state.duration - 1;
-        // TODO: maybe do something with drive_state.store_readouts?
         readout.motor_flags = drive_state.motor_flags;
         readout.fast_pwm = drive_state.fast_pwm;
         readout.fast_speed = drive_state.fast_speed;
+        readout.fast_angle = drive_state.reset_angle ? drive_state.static_angle : readout.fast_angle;
         readout.static_pwm = drive_state.static_pwm;
         readout.static_angle = drive_state.static_angle;
 
@@ -476,11 +476,10 @@ void ADC1_2_IRQHandler(void){
 
     // Otherwise check if we've finished the current command.
     } else if (not readout.duration_remaining) {
-        readout.motor_flags = breaking_drive_state.motor_flags;
-        readout.fast_pwm = breaking_drive_state.fast_pwm;
-        readout.fast_speed = breaking_drive_state.fast_speed;
-        readout.static_pwm = breaking_drive_state.static_pwm;
-        readout.static_angle = breaking_drive_state.static_angle;
+        readout.motor_flags = 0;
+        readout.fast_pwm = 0;
+        readout.fast_speed = 0;
+        readout.static_pwm = 0;
 
     // Carry on with current command and countdown duration.
     } else {

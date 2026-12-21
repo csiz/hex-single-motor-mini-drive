@@ -97,45 +97,45 @@ static inline void disable_motor_outputs(){
     LL_TIM_CC_DisableChannel(TIM1, pwm_enable_bits);
 }
 
-// Enable or disable all motors with a bitmask of enable flags.
-static inline void set_motor_status(uint8_t enable_flags) {
+// Enable or disable all motors with a bitmask of disable flags.
+static inline void set_motor_status(uint8_t disable_flags) {
     // TODO: handle the 4 outputs.
-    switch(enable_flags & 0b0111) {
+    switch(disable_flags & 0b0111) {
         case 0b000:
-            disable_motor_outputs();
-            return;
-        case 0b111:
             enable_motor_outputs();
             return;
         case 0b001:
-            enable_motor_u_output();
-            disable_motor_v_output();
-            disable_motor_w_output();
+            disable_motor_u_output();
+            enable_motor_v_output();
+            enable_motor_w_output();
             return;
         case 0b010:
-            disable_motor_u_output();
-            enable_motor_v_output();
-            disable_motor_w_output();
+            enable_motor_u_output();
+            disable_motor_v_output();
+            enable_motor_w_output();
             return;
         case 0b011:
+            disable_motor_u_output();
+            disable_motor_v_output();
+            enable_motor_w_output();
+            return;
+        case 0b100:
             enable_motor_u_output();
             enable_motor_v_output();
             disable_motor_w_output();
             return;
-        case 0b100:
-            disable_motor_u_output();
-            disable_motor_v_output();
-            enable_motor_w_output();
-            return;
         case 0b101:
-            enable_motor_u_output();
-            disable_motor_v_output();
-            enable_motor_w_output();
-            return;
-        case 0b110:
             disable_motor_u_output();
             enable_motor_v_output();
-            enable_motor_w_output();
+            disable_motor_w_output();
+            return;
+        case 0b110:
+            enable_motor_u_output();
+            disable_motor_v_output();
+            disable_motor_w_output();
+            return;
+        case 0b111:
+            disable_motor_outputs();
             return;
     }
 }

@@ -365,28 +365,16 @@ constexpr float current_measurement_stdev = 6 * adc_to_current_units;
 // Driver state
 // ------------
 
-// Enable all motor outputs (U, V, W).
-const uint8_t ENABLE_ALL_OUTPUTS = (
-    hex_mini_drive::ENABLE_U_OUTPUT |
-    hex_mini_drive::ENABLE_V_OUTPUT |
-    hex_mini_drive::ENABLE_W_OUTPUT |
-    hex_mini_drive::ENABLE_Z_OUTPUT
+// Enable all outputs is 0 by default.
+const uint8_t ENABLE_ALL_OUTPUTS = 0;
+
+// Disable all motor outputs (U, V, W, Z) and make them tristate.
+const uint8_t DISABLE_ALL_OUTPUTS = (
+    hex_mini_drive::DISABLE_U_OUTPUT |
+    hex_mini_drive::DISABLE_V_OUTPUT |
+    hex_mini_drive::DISABLE_W_OUTPUT |
+    hex_mini_drive::DISABLE_Z_OUTPUT
 );
-
-// Disable all motor outputs.
-const uint8_t DISABLE_ALL_OUTPUTS = 0;
-
-
-// Driver state for safely breaking the motor.
-const hex_mini_drive::DriveState breaking_drive_state = {
-    .duration = 0,
-    .store_readouts = 0,
-    .motor_flags = ENABLE_ALL_OUTPUTS,
-    .fast_pwm = 0.f,
-    .fast_speed = 0,
-    .static_pwm = 0.f,
-    .static_angle = 0,
-};
 
 // Driver state for electrically disconnecting the motor.
 const hex_mini_drive::DriveState freewheel_drive_state = {

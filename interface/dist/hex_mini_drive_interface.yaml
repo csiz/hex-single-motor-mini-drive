@@ -167,20 +167,20 @@ definitions:
     type: int32
     const: 3072
 
-  ENABLE_U_OUTPUT:
-    doc: Flag to enable the U output of the driver.
+  DISABLE_U_OUTPUT:
+    doc: Flag to disable the U output of the driver.
     type: uint8
     const: 1
-  ENABLE_V_OUTPUT:
-    doc: Flag to enable the V output of the driver.
+  DISABLE_V_OUTPUT:
+    doc: Flag to disable the V output of the driver.
     type: uint8
     const: 2
-  ENABLE_W_OUTPUT:
-    doc: Flag to enable the W output of the driver.
+  DISABLE_W_OUTPUT:
+    doc: Flag to disable the W output of the driver.
     type: uint8
     const: 4
-  ENABLE_Z_OUTPUT:
-    doc: Flag to enable the Z output of the driver.
+  DISABLE_Z_OUTPUT:
+    doc: Flag to disable the Z output of the driver.
     type: uint8
     const: 8
 
@@ -497,9 +497,9 @@ definitions:
       duration:
         type: uint16
         doc: Time in pwm periods to drive the motor before stopping.
-      store_readouts:
+      reset_angle:
         type: uint8
-        doc: Number of readouts to store.
+        doc: Flag to reset the fast_angle to static_angle.
       motor_flags:
         type: uint8
         doc: Flags controlling the behavior of the motor drive.

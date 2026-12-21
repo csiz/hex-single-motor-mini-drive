@@ -3,10 +3,10 @@ import {
   HISTORY_SIZE, 
   PWM_BASE,
   CLOCK_FREQUENCY,
-  ENABLE_U_OUTPUT,
-  ENABLE_V_OUTPUT,
-  ENABLE_W_OUTPUT,
-  ENABLE_Z_OUTPUT,
+  DISABLE_U_OUTPUT,
+  DISABLE_V_OUTPUT,
+  DISABLE_W_OUTPUT,
+  DISABLE_Z_OUTPUT,
   UNIT_TEST_OUTPUT_SIZE,
   VERSION_STRING_SIZE,
 } from "hex-mini-drive-interface";
@@ -18,10 +18,10 @@ export {
   HISTORY_SIZE, 
   PWM_BASE, 
   CLOCK_FREQUENCY,  
-  ENABLE_U_OUTPUT,
-  ENABLE_V_OUTPUT,
-  ENABLE_W_OUTPUT,
-  ENABLE_Z_OUTPUT,
+  DISABLE_U_OUTPUT,
+  DISABLE_V_OUTPUT,
+  DISABLE_W_OUTPUT,
+  DISABLE_Z_OUTPUT,
   UNIT_TEST_OUTPUT_SIZE,
   VERSION_STRING_SIZE,
 };
@@ -109,14 +109,15 @@ export function get_hall_sector({hall_u, hall_v, hall_w}){
 }
 
 
-export const ENABLE_ALL_OUTPUTS = (
-  ENABLE_U_OUTPUT |
-  ENABLE_V_OUTPUT |
-  ENABLE_W_OUTPUT |
-  ENABLE_Z_OUTPUT
-);
+export const ENABLE_ALL_OUTPUTS = 0;
 
-export const DISABLE_ALL_OUTPUTS = 0;
+
+export const DISABLE_ALL_OUTPUTS = (
+  DISABLE_U_OUTPUT |
+  DISABLE_V_OUTPUT |
+  DISABLE_W_OUTPUT |
+  DISABLE_Z_OUTPUT
+);
 
 // Motor control constants
 // -----------------------
