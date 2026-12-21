@@ -216,14 +216,10 @@ void ADC1_2_IRQHandler(void){
     // The same argument applies to hysteresis, but this angle rotates with negative of the rotor speed.
     const int32_t predicted_hysteresis_angle = readout.p2fast_current_angle - static_cast<int32_t>(readout.speed);
 
-    
-    // Our equations seem to be better aligned to the drive voltage angle one and a half steps ahead.
-    const int32_t adjusted_fast_angle = readout.fast_angle - static_cast<int32_t>(readout.fast_speed) / 2;
-
     const int32_t absolute_static_angle = readout.static_current_angle + readout.static_angle;
-    const int32_t absolute_fast_angle = readout.fast_current_angle + adjusted_fast_angle;
-    const int32_t absolute_n1fast_angle = predicted_saliency_angle - adjusted_fast_angle;
-    const int32_t absolute_p2fast_angle = predicted_hysteresis_angle + 2 * adjusted_fast_angle;
+    const int32_t absolute_fast_angle = readout.fast_current_angle + readout.fast_angle;
+    const int32_t absolute_n1fast_angle = predicted_saliency_angle - readout.fast_angle;
+    const int32_t absolute_p2fast_angle = predicted_hysteresis_angle + 2 * readout.fast_angle;
     
     const float sin_emf = get_sin(predicted_emf_current_angle);
     const float cos_emf = get_cos(predicted_emf_current_angle);

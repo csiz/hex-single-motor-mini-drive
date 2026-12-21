@@ -144,8 +144,6 @@ static inline void calibrate_from_readout(hex_mini_drive::Readout const& readout
 
   const float abs_fast_speed_radians = fast_speed_radians * fast_speed_sign;
 
-  const int32_t adjusted_fast_current_angle = readout.fast_current_angle * fast_speed_sign;
-
   // We are driving at too low of a speed if we're within the DC resistance observer rate.
   const bool low_speed = abs_fast_speed_radians > calibration_parameters.dc_resistance_ki;
 
@@ -157,7 +155,7 @@ static inline void calibrate_from_readout(hex_mini_drive::Readout const& readout
 
   const float inductance_saliency = saliency_excited * fast_voltage * readout.n1fast_current_magnitude * inductance_scaling * square(inverse_fast_current);
 
-  const int32_t saliency_angle = readout.n1fast_current_angle + adjusted_fast_current_angle;
+  const int32_t saliency_angle = readout.n1fast_current_angle + readout.fast_current_angle;
 
   // For hysteresis we are only interested in the angle, but let's compute it anyway.
   const bool hysteresis_excited = square(readout.p2fast_current_magnitude) > readout.residual_variance;
@@ -165,7 +163,7 @@ static inline void calibrate_from_readout(hex_mini_drive::Readout const& readout
   const float hysteresis_factor = hysteresis_excited * readout.p2fast_current_magnitude * inductance_scaling * square(inverse_fast_current);
 
   // The last angle should be the resistance/inductance at 2x the speed, but it's close enough to use the measured one at 1x speed.
-  const int32_t hysteresis_angle = half_circle - 3 * fast_speed_radians - readout.p2fast_current_angle - adjusted_fast_current_angle;
+  const int32_t hysteresis_angle = half_circle + fast_speed_sign * (readout.p2fast_current_angle + readout.fast_current_angle + 3 * fast_speed_radians);
 
   calibration_instance.resistance_excited = resistance_excited;
   calibration_instance.inductance_excited = saliency_excited;
