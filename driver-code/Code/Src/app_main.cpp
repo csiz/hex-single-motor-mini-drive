@@ -93,19 +93,6 @@ static inline void control_mode_drive_state(hex_mini_drive::DriveState const& dr
   control_mode = ControlMode::DRIVE_SCHEDULE;
 }
 
-static inline void control_mode_drive_schedule(hex_mini_drive::DriveSchedule const& drive_schedule) {
-  while(drive_state_queue.write_available() < hex_mini_drive::DRIVE_SCHEDULE_SIZE) {/* block until space */};
-
-  for (size_t i = 0; i < hex_mini_drive::DRIVE_SCHEDULE_SIZE; i++) {
-    auto const& drive_state = drive_schedule[i];
-    drive_state_queue.write_at_offset(i, drive_state);
-  }
-  drive_state_queue.mark_written(hex_mini_drive::DRIVE_SCHEDULE_SIZE);
- 
-  control_mode = ControlMode::DRIVE_SCHEDULE;
-}
-
-
 static inline void start_calibration_series() {
   // For static case we queue one command with static angle.
   if (calibration_instance.zero_speed) {
@@ -295,11 +282,6 @@ static inline void handle_message(hex_mini_drive::Message const& message) {
       return;
     }
 
-    case SET_DRIVE_SCHEDULE: {
-      control_mode_drive_schedule(std::get<DriveSchedule>(message.message_data));
-      return;
-    }
-
     case SET_STATE_DRIVE_6_SECTOR: {
       // set_motor_command(DriveState{ 
       //   .mode = DriverMode::DRIVE_6_SECTOR, 
@@ -482,6 +464,19 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
 
   last_readout_number = readout.readout_number;
 
+  // Check if the readout values are valid.
+  if(not (
+    std::isfinite(readout.static_current_magnitude) and
+    std::isfinite(readout.emf_current_magnitude) and
+    std::isfinite(readout.fast_current_magnitude) and
+    std::isfinite(readout.n1fast_current_magnitude) and
+    std::isfinite(readout.p2fast_current_magnitude)
+  )) {
+    reset_readout_state = true;
+    control_mode_idle();
+    return;
+  }
+
   // Limits!
   // -------
 
@@ -510,7 +505,30 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
   // the limit is overcome. But once it's hit we full emergency stop.
   if (undervoltage or overcurrent or overheating) control_mode_idle();
   
+  // Calibration calculations
+  // ------------------------
+
   const bool calibration_stable = calibrate_from_readout(readout);
+
+  const bool emf_fix = readout.state_flags & emf_fix_bit_mask;
+
+  // EMF will invalidate the zero current readings, we want to wait for a certain
+  // amount of time on idle with no emf fix to stabilize zero current readings before
+  // updating the main calibration store.
+  if (emf_fix or undervoltage) {
+    calibration_instance.idle_count = 0;
+  } else if (calibration_instance.idle_count > 4096) {
+    calibration_instance.idle_count = 0;
+    calibration.u_current_zero = calibration_instance.u_current_zero;
+    calibration.v_current_zero = calibration_instance.v_current_zero;
+    calibration.w_current_zero = calibration_instance.w_current_zero;
+    if (stream_state) {
+      queue_message(hex_mini_drive::Message{
+        .message_code = hex_mini_drive::MessageCode::CALIBRATION,
+        .message_data = calibration
+      });
+    }
+  }
 
   // Update control
   // --------------

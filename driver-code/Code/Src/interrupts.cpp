@@ -525,6 +525,11 @@ void ADC1_2_IRQHandler(void){
 
     // End of cycle
     // ------------
+    
+    if (reset_readout_state) {
+        readout = hex_mini_drive::Readout{};
+        reset_readout_state = false;
+    }
 
     // Get the tick after we've written the motor control, we need to make sure this one is 
     // within the half cycle before the pwm registers update.

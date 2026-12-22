@@ -11,6 +11,8 @@
 // Angle adjustment from the main loop.
 int32_t external_angle_adjustment = 0;
 
+bool reset_readout_state = false;
+
 hex_mini_drive::Info info = {/* all default to 0 */};
 
 hex_mini_drive::Calibration calibration = get_calibration();
@@ -21,7 +23,7 @@ hex_mini_drive::ControlParameters control_parameters = get_control_parameters();
 
 CircularQueue<hex_mini_drive::Readout, hex_mini_drive::HISTORY_SIZE> readout_history_queue = {};
 
-CircularQueue<hex_mini_drive::DriveState, hex_mini_drive::DRIVE_SCHEDULE_SIZE + 1> drive_state_queue = {};
+CircularQueue<hex_mini_drive::DriveState, 2> drive_state_queue = {};
 
 bool set_angle_adjustment(int32_t const& adjustment){
     if (external_angle_adjustment) return false;

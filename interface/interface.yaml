@@ -49,10 +49,6 @@ message_codes:
     message_code: 0x2032
     type: DriveState
 
-  SET_DRIVE_SCHEDULE:
-    message_code: 0x2033
-    type: DriveSchedule
-
   SET_STATE_DRIVE_6_SECTOR:
     message_code: 0x4031
     type: DriveState
@@ -146,11 +142,6 @@ definitions:
     doc: Number of bytes in the unit test output; should be enough to store the output of the funky atan unit test.
     type: uint32
     const: 248
-
-  DRIVE_SCHEDULE_SIZE:
-    doc: Number of driver states that can be queued with a single command.
-    type: uint32
-    const: 2
 
   CLOCK_FREQUENCY:
     doc: |
@@ -397,13 +388,13 @@ definitions:
         type: float32
         doc: Estimated zero-current offset for the W phase.
 
-      dc_resistance:
+      base_resistance:
         type: float32
         doc: Estimated baseline resistance of the motor coils.
 
-      ac_resistance:
+      eddy_resistance_factor:
         type: float32
-        doc: AC resistance of the motor coils.
+        doc: Iron resistance coefficient, shows up as linearly increasing resistance with frequency.
 
       inductance:
         type: float32
@@ -419,10 +410,6 @@ definitions:
         type: float32
         doc: Iron loss coefficient.
 
-      eddy_resistance:
-        type: float32
-        doc: Iron resistance coefficient.
-
       motor_constant:
         type: float32
         doc: The motor constant (although it may not be constant) that relates the EMF voltage to the angular speed.
@@ -434,79 +421,31 @@ definitions:
         type: int32
         doc: Offset reduction for phases that receive negative current.
 
-
-
-  CalibrationInstance:
-    doc: Instance of the calibration process for a specific pwm, speed and drive configuration.
-
-    struct:
-      count:
+      instance_count:
         type: uint32
-        doc: Number of calibration data points.
-      target_pwm:
+        doc: Number of calibration instances that contributed to the current calibration values, 0 when loaded from memory.
+      
+      sum_resistance:
         type: float32
-        doc: Target PWM value for this calibration instance.
-      target_speed:
-        type: int32
-        doc: Target speed for this calibration instance.
-      zero_speed:
-        type: uint8
-        doc: Whether the calibration is static.
-      resistance_excited:
-        type: uint8
-        doc: Whether resistance was excited.
-      inductance_excited:
-        type: uint8
-        doc: Whether inductance was excited.
-      hysteresis_excited:
-        type: uint8
-        doc: Whether hysteresis was excited.
-      average_drive_voltage:
+        doc: Sum of resistances from all instances.
+      
+      sum_speed:
         type: float32
-        doc: Drive voltage used during this calibration instance.
-      average_current:
+        doc: Sum of speeds from all instances.
+      
+      sum_resistance_speed:
         type: float32
-        doc: Current magnitude squared during this calibration instance.
-      average_residual_variance:
-        type: float32
-        doc: Average squared error during this calibration instance.
-      average_variance_change:
-        type: float32
-        doc: Change residual variance, we can use it to track when the innner loop stabilizes.
-      convergence_progress:
-        type: float32
-        doc: Progress of convergence.
-      u_current_zero:
-        type: float32
-        doc: Estimated zero-current offset for the U phase.
-      v_current_zero:
-        type: float32
-        doc: Estimated zero-current offset for the V phase.
-      w_current_zero:
-        type: float32
-        doc: Estimated zero-current offset for the W phase.
-      dc_resistance:
-        type: float32
-        doc: Estimated baseline resistance of the motor coils.
-      ac_resistance:
-        type: float32
-        doc: AC resistance of the motor coils.
-      inductance:
-        type: float32
-        doc: Measured inductance value for each phase.
-      inductance_saliency:
-        type: float32
-        doc: Measured inductance saliency bias.
-      saliency_angle:
-        type: int32
-        doc: Saliency angle for the inductance saliency effect.
-      hysteresis_factor:
-        type: float32
-        doc: Iron loss coefficient.
-      hysteresis_angle:
-        type: int32
-        doc: Angle for the iron loss effect.
+        doc: Sum of resistance*speed from all instances.
 
+      sum_square_resistance:
+        type: float32
+        doc: Sum of squared resistances.
+      
+      sum_square_speed:
+        type: float32
+        doc: Sum of squared speeds.
+
+      
 
   DriveState:
     doc: |
@@ -534,11 +473,84 @@ definitions:
       static_angle:
         type: int32
         doc: Static angle for driving the motor.
-          
-  DriveSchedule:
-    doc: Set a series of driver states to be executed by the motor in sequence.
-    type: DriveState
-    array_len: DRIVE_SCHEDULE_SIZE
+
+
+  CalibrationInstance:
+    doc: Instance of the calibration process for a specific pwm, speed and drive configuration.
+    struct:
+      target_pwm:
+        type: float32
+        doc: Target PWM value for this calibration instance.
+      target_speed:
+        type: int32
+        doc: Target speed for this calibration instance.
+      zero_speed:
+        type: uint32
+        doc: Zero speed for this calibration instance.
+      idle_count:
+        type: uint32
+        doc: Number of idle cycles.
+      u_current_zero:
+        type: float32
+        doc: Estimated zero-current offset for the U phase.
+      v_current_zero:
+        type: float32
+        doc: Estimated zero-current offset for the V phase.
+      w_current_zero:
+        type: float32
+        doc: Estimated zero-current offset for the W phase.
+      count:
+        type: uint32
+        doc: Number of calibration data points.
+      stable:
+        type: uint8
+        doc: Whether the calibration is static.
+      resistance_excited:
+        type: uint8
+        doc: Whether resistance was excited.
+      inductance_excited:
+        type: uint8
+        doc: Whether inductance was excited.
+      hysteresis_excited:
+        type: uint8
+        doc: Whether hysteresis was excited.
+      average_drive_voltage:
+        type: float32
+        doc: Drive voltage used during this calibration instance.
+      average_current:
+        type: float32
+        doc: Current magnitude squared during this calibration instance.
+      average_residual_variance:
+        type: float32
+        doc: Average squared error during this calibration instance.
+      average_variance_change:
+        type: float32
+        doc: Change residual variance, we can use it to track when the innner loop stabilizes.
+      convergence_progress:
+        type: float32
+        doc: Progress of convergence.
+      dc_resistance:
+        type: float32
+        doc: Estimated baseline resistance of the motor coils.
+      ac_resistance:
+        type: float32
+        doc: AC resistance of the motor coils.
+      inductance:
+        type: float32
+        doc: Measured inductance value for each phase.
+      inductance_saliency:
+        type: float32
+        doc: Measured inductance saliency bias.
+      saliency_angle:
+        type: int32
+        doc: Saliency angle for the inductance saliency effect.
+      hysteresis_factor:
+        type: float32
+        doc: Iron loss coefficient.
+      hysteresis_angle:
+        type: int32
+        doc: Angle for the iron loss effect.
+
 
   SetStateDriveTorque:
     struct:

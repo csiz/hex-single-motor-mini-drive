@@ -230,10 +230,12 @@ async function connect_motor_controller(options = {}) {
           case MessageCode.READOUT:
             data.value = motor_controller.data;
             break;
+          case MessageCode.CALIBRATION:
+            show_calibration(motor_controller.calibration);
+            break;
           case MessageCode.CALIBRATION_INSTANCE:
             calibration_series.value = [...motor_controller.calibration_series.values()];
             break;
-
           case MessageCode.CALIBRATION_PARAMETERS:
             show_calibration_parameters(motor_controller.calibration_parameters);
             break;
@@ -1331,11 +1333,11 @@ autosave_inputs(monitoring_plots);
 // Calibration
 // -----------
 
-function stringify_active_calibration() {
-  return `motor_controller.calibration = ${JSON.stringify(motor_controller?.calibration, null, 2)}`;
+function stringify_calibration(calibration) {
+  return `motor_controller.calibration = ${JSON.stringify(calibration, null, 2)}`;
 }
 
-const active_calibration_table =  Mutable(stringify_active_calibration());
+const active_calibration_table =  Mutable("...");
 
 
 const calibration_parameters = {
@@ -1351,13 +1353,17 @@ const calibration_parameters = {
     label: "W Current Zero", 
     description: `The zero-current offset for the W phase.`
   },
-  ac_resistance: {
-    label: "Resistance", 
-    description: `The AC resistance of the phase coil.`
+  base_resistance: {
+    label: "Base Resistance", 
+    description: `The baseline resistance of the motor's phases.`
   },
-  dc_resistance: {
-    label: "DC Resistance", 
-    description: `The DC resistance of the motor's phases.`
+  eddy_resistance_factor: {
+    label: "Eddy Current Resistance", 
+    description: `Iron resistance coefficient, shows up as linearly increasing resistance with frequency.`
+  },
+  inductance: {
+    label: "Inductance", 
+    description: `The phase inductance of the motor.`
   },
   inductance_saliency: {
     label: "Inductance Saliency", 
@@ -1366,10 +1372,6 @@ const calibration_parameters = {
   hysteresis_factor: {
     label: "Hysteresis Loss", 
     description: `The hysteresis loss from eddy currents.`
-  },
-  eddy_resistance: {
-    label: "Eddy Current Resistance", 
-    description: `The resistance due to iron eddy currents (specifically the back EMF from the change in eddy currents with time).`
   },
   motor_constant: {
     label: "Motor Constant", 
@@ -1390,7 +1392,7 @@ const calibration_input = Object.fromEntries(
     
     let parameter_input = Inputs.number([], {
       label,
-      value: motor_controller?.calibration?.[key],
+      value: undefined,
     });
 
     d3.select(parameter_input).style("width", "100%").style("margin", "1em 0em 1em 0em")
@@ -1402,10 +1404,10 @@ const calibration_input = Object.fromEntries(
 );
 
 
-function show_active_calibration() {
-  active_calibration_table.value = stringify_active_calibration();
+function show_calibration(calibration) {
+  active_calibration_table.value = stringify_calibration(calibration);
   Object.entries(calibration_input).forEach(([key, input]) => {
-    input.value = motor_controller?.calibration?.[key];
+    input.value = calibration?.[key];
   });
 }
 
@@ -1440,16 +1442,13 @@ const calibration_buttons = !motor_controller ? html`<p>Not connected to motor!<
         ...Object.fromEntries(Object.entries(calibration_input).map(([key, input]) => [key, input.value])),
       };
       await motor_controller.upload_calibration(calibration);
-      show_active_calibration();
       unsaved_changes();
     }],
     ["Reload from Driver", async function(){
       await motor_controller.load_calibration();
-      show_active_calibration();
     }],
     ["Reset to Defaults", async function(){
       await motor_controller.reset_calibration();
-      show_active_calibration();
       unsaved_changes();
     }],
   ],
@@ -1470,8 +1469,8 @@ const calibration_series_resistance_plot = plot_lines({
   x_label: "Probing Frequency",
   y_label: "Calibration Parameters",
   channels: [
-    {y: "ac_resistance", label: "AC Resistance", color: colors_categories[0]},
-    {y: "dc_resistance", label: "DC Resistance", color: colors_categories[4]},
+    {y: (d) => (d.resistance_excited > 0 && d.stable) ? d.ac_resistance : null, label: "AC Resistance", color: colors_categories[0]},
+    {y: (d) => (d.resistance_excited > 0 && d.stable) ? d.dc_resistance : null, label: "DC Resistance", color: colors_categories[4]},
   ],
   default_draw: draw_circles_of_size(function(d) { return 2 * Math.sqrt(d.target_pwm / 64.0); }),
 });
@@ -1485,9 +1484,9 @@ const calibration_series_inductance_plot = plot_lines({
   x_label: "Probing Frequency",
   y_label: "Calibration Parameters",
   channels: [
-    {y: (d) => (d.inductance_excited > 0) ? d.inductance : null, label: "Phase Inductance", color: colors_categories[1]},
-    {y: (d) => (d.inductance_excited > 0) ? d.inductance_saliency : null, label: "Inductance Saliency", color: colors_categories[2]},
-    {y: (d) => (d.hysteresis_excited > 0) ? d.hysteresis_factor : null, label: "Hysteresis Loss", color: colors_categories[3]},
+    {y: (d) => (d.inductance_excited > 0 && d.stable) ? d.inductance : null, label: "Phase Inductance", color: colors_categories[1]},
+    {y: (d) => (d.inductance_excited > 0 && d.stable) ? d.inductance_saliency : null, label: "Inductance Saliency", color: colors_categories[2]},
+    {y: (d) => (d.hysteresis_excited > 0 && d.stable) ? d.hysteresis_factor : null, label: "Hysteresis Loss", color: colors_categories[3]},
 
   ],
   default_draw: draw_circles_of_size(function(d) { return 2 * Math.sqrt(d.target_pwm / 64.0); }),
@@ -1503,10 +1502,10 @@ const calibration_series_angles_plot = plot_lines({
   y_label: "Angle (-pi to +pi)",
   y_domain: [-Math.PI, Math.PI],
   channels: [
-    {y: (d) => (d.inductance_excited > 0) ? d.saliency_angle : null, label: "Saliency Angle", color: colors.v},
-    {y: (d) => (d.hysteresis_excited > 0) ? d.hysteresis_angle : null, label: "Hysteresis Angle", color: colors.w},
-    {y: (d) => (d.inductance_excited > 0) ? (d.saliency_angle * 0.5) : null, label: "Saliency axis", color: colors_categories[8]},
-    {y: (d) => (d.hysteresis_excited > 0) ? normalize_radians(2.0 * d.hysteresis_angle) * 0.5 : null, label: "Hysteresis axis", color: colors_categories[9]},
+    {y: (d) => (d.inductance_excited > 0 && d.stable) ? d.saliency_angle : null, label: "Saliency Angle", color: colors.v},
+    {y: (d) => (d.hysteresis_excited > 0 && d.stable) ? d.hysteresis_angle : null, label: "Hysteresis Angle", color: colors.w},
+    {y: (d) => (d.inductance_excited > 0 && d.stable) ? (d.saliency_angle * 0.5) : null, label: "Saliency axis", color: colors_categories[8]},
+    {y: (d) => (d.hysteresis_excited > 0 && d.stable) ? normalize_radians(2.0 * d.hysteresis_angle) * 0.5 : null, label: "Hysteresis axis", color: colors_categories[9]},
   ],
   default_draw: draw_circles_of_size(function(d) { return 2 * Math.sqrt(d.target_pwm / 64.0); }),
 });

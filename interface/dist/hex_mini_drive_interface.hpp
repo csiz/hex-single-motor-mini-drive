@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.299.0";
+constexpr char const* VERSION_STRING = "0.303.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -120,8 +120,6 @@ constexpr uint32_t HISTORY_SIZE = 144;
 constexpr uint32_t MAX_MESSAGE_SIZE = 256;
 
 constexpr uint32_t UNIT_TEST_OUTPUT_SIZE = 248;
-
-constexpr uint32_t DRIVE_SCHEDULE_SIZE = 2;
 
 constexpr int32_t CLOCK_FREQUENCY = 144000000;
 
@@ -517,9 +515,9 @@ struct Calibration {
   // Estimated zero-current offset for the W phase.
   float w_current_zero;
   // Estimated baseline resistance of the motor coils.
-  float dc_resistance;
-  // AC resistance of the motor coils.
-  float ac_resistance;
+  float base_resistance;
+  // Iron resistance coefficient, shows up as linearly increasing resistance with frequency.
+  float eddy_resistance_factor;
   // Estimated baseline inductance of the motor coils. Written as a conductance
   // for efficient math: `conductance = delta_t/L`.
   float inductance;
@@ -527,14 +525,24 @@ struct Calibration {
   float inductance_saliency;
   // Iron loss coefficient.
   float hysteresis_factor;
-  // Iron resistance coefficient.
-  float eddy_resistance;
   // The motor constant (although it may not be constant) that relates the EMF voltage to the angular speed.
   float motor_constant;
   // Baseline PWM value when the MOSFETs start conducting linearly.
   uint32_t baseline_pwm_offset;
   // Offset reduction for phases that receive negative current.
   int32_t negative_pwm_offset;
+  // Number of calibration instances that contributed to the current calibration values, 0 when loaded from memory.
+  uint32_t instance_count;
+  // Sum of resistances from all instances.
+  float sum_resistance;
+  // Sum of speeds from all instances.
+  float sum_speed;
+  // Sum of resistance*speed from all instances.
+  float sum_resistance_speed;
+  // Sum of squared resistances.
+  float sum_square_resistance;
+  // Sum of squared speeds.
+  float sum_square_speed;
 };
 
 static inline void write_Calibration(uint8_t * buffer, Calibration const& value) {
@@ -545,9 +553,9 @@ static inline void write_Calibration(uint8_t * buffer, Calibration const& value)
   offset += 4;
   write_float32(buffer + offset, value.w_current_zero);;
   offset += 4;
-  write_float32(buffer + offset, value.dc_resistance);;
+  write_float32(buffer + offset, value.base_resistance);;
   offset += 4;
-  write_float32(buffer + offset, value.ac_resistance);;
+  write_float32(buffer + offset, value.eddy_resistance_factor);;
   offset += 4;
   write_float32(buffer + offset, value.inductance);;
   offset += 4;
@@ -555,13 +563,23 @@ static inline void write_Calibration(uint8_t * buffer, Calibration const& value)
   offset += 4;
   write_float32(buffer + offset, value.hysteresis_factor);;
   offset += 4;
-  write_float32(buffer + offset, value.eddy_resistance);;
-  offset += 4;
   write_float32(buffer + offset, value.motor_constant);;
   offset += 4;
   write_uint32(buffer + offset, value.baseline_pwm_offset);;
   offset += 4;
   write_int32(buffer + offset, value.negative_pwm_offset);;
+  offset += 4;
+  write_uint32(buffer + offset, value.instance_count);;
+  offset += 4;
+  write_float32(buffer + offset, value.sum_resistance);;
+  offset += 4;
+  write_float32(buffer + offset, value.sum_speed);;
+  offset += 4;
+  write_float32(buffer + offset, value.sum_resistance_speed);;
+  offset += 4;
+  write_float32(buffer + offset, value.sum_square_resistance);;
+  offset += 4;
+  write_float32(buffer + offset, value.sum_square_speed);;
   offset += 4;
 }
 static inline Calibration read_Calibration(uint8_t const* buffer) {
@@ -575,17 +593,15 @@ static inline Calibration read_Calibration(uint8_t const* buffer) {
   offset += 4;
   result.w_current_zero = read_float32(buffer + offset);
   offset += 4;
-  result.dc_resistance = read_float32(buffer + offset);
+  result.base_resistance = read_float32(buffer + offset);
   offset += 4;
-  result.ac_resistance = read_float32(buffer + offset);
+  result.eddy_resistance_factor = read_float32(buffer + offset);
   offset += 4;
   result.inductance = read_float32(buffer + offset);
   offset += 4;
   result.inductance_saliency = read_float32(buffer + offset);
   offset += 4;
   result.hysteresis_factor = read_float32(buffer + offset);
-  offset += 4;
-  result.eddy_resistance = read_float32(buffer + offset);
   offset += 4;
   result.motor_constant = read_float32(buffer + offset);
   offset += 4;
@@ -593,151 +609,17 @@ static inline Calibration read_Calibration(uint8_t const* buffer) {
   offset += 4;
   result.negative_pwm_offset = read_int32(buffer + offset);
   offset += 4;
-  return result;
-}
-// Instance of the calibration process for a specific pwm, speed and drive configuration.
-struct CalibrationInstance {
-  // Number of calibration data points.
-  uint32_t count;
-  // Target PWM value for this calibration instance.
-  float target_pwm;
-  // Target speed for this calibration instance.
-  int32_t target_speed;
-  // Whether the calibration is static.
-  uint8_t zero_speed;
-  // Whether resistance was excited.
-  uint8_t resistance_excited;
-  // Whether inductance was excited.
-  uint8_t inductance_excited;
-  // Whether hysteresis was excited.
-  uint8_t hysteresis_excited;
-  // Drive voltage used during this calibration instance.
-  float average_drive_voltage;
-  // Current magnitude squared during this calibration instance.
-  float average_current;
-  // Average squared error during this calibration instance.
-  float average_residual_variance;
-  // Change residual variance, we can use it to track when the innner loop stabilizes.
-  float average_variance_change;
-  // Progress of convergence.
-  float convergence_progress;
-  // Estimated zero-current offset for the U phase.
-  float u_current_zero;
-  // Estimated zero-current offset for the V phase.
-  float v_current_zero;
-  // Estimated zero-current offset for the W phase.
-  float w_current_zero;
-  // Estimated baseline resistance of the motor coils.
-  float dc_resistance;
-  // AC resistance of the motor coils.
-  float ac_resistance;
-  // Measured inductance value for each phase.
-  float inductance;
-  // Measured inductance saliency bias.
-  float inductance_saliency;
-  // Saliency angle for the inductance saliency effect.
-  int32_t saliency_angle;
-  // Iron loss coefficient.
-  float hysteresis_factor;
-  // Angle for the iron loss effect.
-  int32_t hysteresis_angle;
-};
-
-static inline void write_CalibrationInstance(uint8_t * buffer, CalibrationInstance const& value) {
-  size_t offset = 0;
-  write_uint32(buffer + offset, value.count);;
+  result.instance_count = read_uint32(buffer + offset);
   offset += 4;
-  write_float32(buffer + offset, value.target_pwm);;
+  result.sum_resistance = read_float32(buffer + offset);
   offset += 4;
-  write_int32(buffer + offset, value.target_speed);;
+  result.sum_speed = read_float32(buffer + offset);
   offset += 4;
-  write_uint8(buffer + offset, value.zero_speed);;
-  offset += 1;
-  write_uint8(buffer + offset, value.resistance_excited);;
-  offset += 1;
-  write_uint8(buffer + offset, value.inductance_excited);;
-  offset += 1;
-  write_uint8(buffer + offset, value.hysteresis_excited);;
-  offset += 1;
-  write_float32(buffer + offset, value.average_drive_voltage);;
+  result.sum_resistance_speed = read_float32(buffer + offset);
   offset += 4;
-  write_float32(buffer + offset, value.average_current);;
+  result.sum_square_resistance = read_float32(buffer + offset);
   offset += 4;
-  write_float32(buffer + offset, value.average_residual_variance);;
-  offset += 4;
-  write_float32(buffer + offset, value.average_variance_change);;
-  offset += 4;
-  write_float32(buffer + offset, value.convergence_progress);;
-  offset += 4;
-  write_float32(buffer + offset, value.u_current_zero);;
-  offset += 4;
-  write_float32(buffer + offset, value.v_current_zero);;
-  offset += 4;
-  write_float32(buffer + offset, value.w_current_zero);;
-  offset += 4;
-  write_float32(buffer + offset, value.dc_resistance);;
-  offset += 4;
-  write_float32(buffer + offset, value.ac_resistance);;
-  offset += 4;
-  write_float32(buffer + offset, value.inductance);;
-  offset += 4;
-  write_float32(buffer + offset, value.inductance_saliency);;
-  offset += 4;
-  write_int32(buffer + offset, value.saliency_angle);;
-  offset += 4;
-  write_float32(buffer + offset, value.hysteresis_factor);;
-  offset += 4;
-  write_int32(buffer + offset, value.hysteresis_angle);;
-  offset += 4;
-}
-static inline CalibrationInstance read_CalibrationInstance(uint8_t const* buffer) {
-  size_t offset = 0;
-  
-  CalibrationInstance result;
-  
-  result.count = read_uint32(buffer + offset);
-  offset += 4;
-  result.target_pwm = read_float32(buffer + offset);
-  offset += 4;
-  result.target_speed = read_int32(buffer + offset);
-  offset += 4;
-  result.zero_speed = read_uint8(buffer + offset);
-  offset += 1;
-  result.resistance_excited = read_uint8(buffer + offset);
-  offset += 1;
-  result.inductance_excited = read_uint8(buffer + offset);
-  offset += 1;
-  result.hysteresis_excited = read_uint8(buffer + offset);
-  offset += 1;
-  result.average_drive_voltage = read_float32(buffer + offset);
-  offset += 4;
-  result.average_current = read_float32(buffer + offset);
-  offset += 4;
-  result.average_residual_variance = read_float32(buffer + offset);
-  offset += 4;
-  result.average_variance_change = read_float32(buffer + offset);
-  offset += 4;
-  result.convergence_progress = read_float32(buffer + offset);
-  offset += 4;
-  result.u_current_zero = read_float32(buffer + offset);
-  offset += 4;
-  result.v_current_zero = read_float32(buffer + offset);
-  offset += 4;
-  result.w_current_zero = read_float32(buffer + offset);
-  offset += 4;
-  result.dc_resistance = read_float32(buffer + offset);
-  offset += 4;
-  result.ac_resistance = read_float32(buffer + offset);
-  offset += 4;
-  result.inductance = read_float32(buffer + offset);
-  offset += 4;
-  result.inductance_saliency = read_float32(buffer + offset);
-  offset += 4;
-  result.saliency_angle = read_int32(buffer + offset);
-  offset += 4;
-  result.hysteresis_factor = read_float32(buffer + offset);
-  offset += 4;
-  result.hysteresis_angle = read_int32(buffer + offset);
+  result.sum_square_speed = read_float32(buffer + offset);
   offset += 4;
   return result;
 }
@@ -797,27 +679,164 @@ static inline DriveState read_DriveState(uint8_t const* buffer) {
   offset += 4;
   return result;
 }
-// Set a series of driver states to be executed by the motor in sequence.
-using DriveSchedule = std::array<DriveState, 2>;
+// Instance of the calibration process for a specific pwm, speed and drive configuration.
+struct CalibrationInstance {
+  // Target PWM value for this calibration instance.
+  float target_pwm;
+  // Target speed for this calibration instance.
+  int32_t target_speed;
+  // Zero speed for this calibration instance.
+  uint32_t zero_speed;
+  // Number of idle cycles.
+  uint32_t idle_count;
+  // Estimated zero-current offset for the U phase.
+  float u_current_zero;
+  // Estimated zero-current offset for the V phase.
+  float v_current_zero;
+  // Estimated zero-current offset for the W phase.
+  float w_current_zero;
+  // Number of calibration data points.
+  uint32_t count;
+  // Whether the calibration is static.
+  uint8_t stable;
+  // Whether resistance was excited.
+  uint8_t resistance_excited;
+  // Whether inductance was excited.
+  uint8_t inductance_excited;
+  // Whether hysteresis was excited.
+  uint8_t hysteresis_excited;
+  // Drive voltage used during this calibration instance.
+  float average_drive_voltage;
+  // Current magnitude squared during this calibration instance.
+  float average_current;
+  // Average squared error during this calibration instance.
+  float average_residual_variance;
+  // Change residual variance, we can use it to track when the innner loop stabilizes.
+  float average_variance_change;
+  // Progress of convergence.
+  float convergence_progress;
+  // Estimated baseline resistance of the motor coils.
+  float dc_resistance;
+  // AC resistance of the motor coils.
+  float ac_resistance;
+  // Measured inductance value for each phase.
+  float inductance;
+  // Measured inductance saliency bias.
+  float inductance_saliency;
+  // Saliency angle for the inductance saliency effect.
+  int32_t saliency_angle;
+  // Iron loss coefficient.
+  float hysteresis_factor;
+  // Angle for the iron loss effect.
+  int32_t hysteresis_angle;
+};
 
-static inline void write_DriveSchedule(uint8_t * buffer, DriveSchedule const& value) {
+static inline void write_CalibrationInstance(uint8_t * buffer, CalibrationInstance const& value) {
   size_t offset = 0;
-  for (size_t i = 0; i < 2; ++i) {
-    write_DriveState(buffer + offset, value[i]);;
-    offset += 20;
-  }
+  write_float32(buffer + offset, value.target_pwm);;
+  offset += 4;
+  write_int32(buffer + offset, value.target_speed);;
+  offset += 4;
+  write_uint32(buffer + offset, value.zero_speed);;
+  offset += 4;
+  write_uint32(buffer + offset, value.idle_count);;
+  offset += 4;
+  write_float32(buffer + offset, value.u_current_zero);;
+  offset += 4;
+  write_float32(buffer + offset, value.v_current_zero);;
+  offset += 4;
+  write_float32(buffer + offset, value.w_current_zero);;
+  offset += 4;
+  write_uint32(buffer + offset, value.count);;
+  offset += 4;
+  write_uint8(buffer + offset, value.stable);;
+  offset += 1;
+  write_uint8(buffer + offset, value.resistance_excited);;
+  offset += 1;
+  write_uint8(buffer + offset, value.inductance_excited);;
+  offset += 1;
+  write_uint8(buffer + offset, value.hysteresis_excited);;
+  offset += 1;
+  write_float32(buffer + offset, value.average_drive_voltage);;
+  offset += 4;
+  write_float32(buffer + offset, value.average_current);;
+  offset += 4;
+  write_float32(buffer + offset, value.average_residual_variance);;
+  offset += 4;
+  write_float32(buffer + offset, value.average_variance_change);;
+  offset += 4;
+  write_float32(buffer + offset, value.convergence_progress);;
+  offset += 4;
+  write_float32(buffer + offset, value.dc_resistance);;
+  offset += 4;
+  write_float32(buffer + offset, value.ac_resistance);;
+  offset += 4;
+  write_float32(buffer + offset, value.inductance);;
+  offset += 4;
+  write_float32(buffer + offset, value.inductance_saliency);;
+  offset += 4;
+  write_int32(buffer + offset, value.saliency_angle);;
+  offset += 4;
+  write_float32(buffer + offset, value.hysteresis_factor);;
+  offset += 4;
+  write_int32(buffer + offset, value.hysteresis_angle);;
+  offset += 4;
 }
-
-static inline DriveSchedule read_DriveSchedule(uint8_t const* buffer) {
-  DriveSchedule result;
+static inline CalibrationInstance read_CalibrationInstance(uint8_t const* buffer) {
   size_t offset = 0;
-  for (size_t i = 0; i < 2; ++i) {
-    result[i] = read_DriveState(buffer + offset);
-    offset += 20;
-  }
+  
+  CalibrationInstance result;
+  
+  result.target_pwm = read_float32(buffer + offset);
+  offset += 4;
+  result.target_speed = read_int32(buffer + offset);
+  offset += 4;
+  result.zero_speed = read_uint32(buffer + offset);
+  offset += 4;
+  result.idle_count = read_uint32(buffer + offset);
+  offset += 4;
+  result.u_current_zero = read_float32(buffer + offset);
+  offset += 4;
+  result.v_current_zero = read_float32(buffer + offset);
+  offset += 4;
+  result.w_current_zero = read_float32(buffer + offset);
+  offset += 4;
+  result.count = read_uint32(buffer + offset);
+  offset += 4;
+  result.stable = read_uint8(buffer + offset);
+  offset += 1;
+  result.resistance_excited = read_uint8(buffer + offset);
+  offset += 1;
+  result.inductance_excited = read_uint8(buffer + offset);
+  offset += 1;
+  result.hysteresis_excited = read_uint8(buffer + offset);
+  offset += 1;
+  result.average_drive_voltage = read_float32(buffer + offset);
+  offset += 4;
+  result.average_current = read_float32(buffer + offset);
+  offset += 4;
+  result.average_residual_variance = read_float32(buffer + offset);
+  offset += 4;
+  result.average_variance_change = read_float32(buffer + offset);
+  offset += 4;
+  result.convergence_progress = read_float32(buffer + offset);
+  offset += 4;
+  result.dc_resistance = read_float32(buffer + offset);
+  offset += 4;
+  result.ac_resistance = read_float32(buffer + offset);
+  offset += 4;
+  result.inductance = read_float32(buffer + offset);
+  offset += 4;
+  result.inductance_saliency = read_float32(buffer + offset);
+  offset += 4;
+  result.saliency_angle = read_int32(buffer + offset);
+  offset += 4;
+  result.hysteresis_factor = read_float32(buffer + offset);
+  offset += 4;
+  result.hysteresis_angle = read_int32(buffer + offset);
+  offset += 4;
   return result;
 }
-
 struct SetStateDriveTorque {
   // Target current in the quadrature direction; the driver will try to achieve this current by adjusting the PWM commands.
   float target_current;
@@ -1326,7 +1345,6 @@ enum MessageCode : uint16_t {
   SET_STATE_OFF = 8240,
   SET_STATE_FREEWHEEL = 8241,
   SET_DRIVE_STATE = 8242,
-  SET_DRIVE_SCHEDULE = 8243,
   SET_STATE_DRIVE_6_SECTOR = 16433,
   SET_STATE_SEEK_ANGLE = 16438,
   CALIBRATION = 16448,
@@ -1359,7 +1377,6 @@ struct Message {
     Info,
     StreamReadouts,
     DriveState,
-    DriveSchedule,
     SetStateSeekAngle,
     Calibration,
     CalibrationInstance,
@@ -1383,14 +1400,13 @@ constexpr size_t message_size(MessageCode code) {
     case MessageCode::SET_STATE_OFF: return 2;
     case MessageCode::SET_STATE_FREEWHEEL: return 2;
     case MessageCode::SET_DRIVE_STATE: return 22;
-    case MessageCode::SET_DRIVE_SCHEDULE: return 42;
     case MessageCode::SET_STATE_DRIVE_6_SECTOR: return 22;
     case MessageCode::SET_STATE_SEEK_ANGLE: return 22;
-    case MessageCode::CALIBRATION: return 50;
+    case MessageCode::CALIBRATION: return 70;
     case MessageCode::GET_CALIBRATION: return 2;
-    case MessageCode::SET_CALIBRATION: return 50;
+    case MessageCode::SET_CALIBRATION: return 70;
     case MessageCode::RESET_CALIBRATION: return 2;
-    case MessageCode::CALIBRATION_INSTANCE: return 78;
+    case MessageCode::CALIBRATION_INSTANCE: return 86;
     case MessageCode::CALIBRATION_PARAMETERS: return 126;
     case MessageCode::SET_CALIBRATION_PARAMETERS: return 126;
     case MessageCode::GET_CALIBRATION_PARAMETERS: return 2;
@@ -1468,12 +1484,6 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
       write_DriveState(buffer + 2, std::get<DriveState>(message.message_data));
       return 22;
     }
-    case MessageCode::SET_DRIVE_SCHEDULE: {
-      write_uint16(buffer, static_cast<uint16_t>(MessageCode::SET_DRIVE_SCHEDULE));
-      if (max_size < 2 + 40) return 0;
-      write_DriveSchedule(buffer + 2, std::get<DriveSchedule>(message.message_data));
-      return 42;
-    }
     case MessageCode::SET_STATE_DRIVE_6_SECTOR: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::SET_STATE_DRIVE_6_SECTOR));
       if (max_size < 2 + 20) return 0;
@@ -1488,9 +1498,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::CALIBRATION: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::CALIBRATION));
-      if (max_size < 2 + 48) return 0;
+      if (max_size < 2 + 68) return 0;
       write_Calibration(buffer + 2, std::get<Calibration>(message.message_data));
-      return 50;
+      return 70;
     }
     case MessageCode::GET_CALIBRATION: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::GET_CALIBRATION));
@@ -1498,9 +1508,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::SET_CALIBRATION: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::SET_CALIBRATION));
-      if (max_size < 2 + 48) return 0;
+      if (max_size < 2 + 68) return 0;
       write_Calibration(buffer + 2, std::get<Calibration>(message.message_data));
-      return 50;
+      return 70;
     }
     case MessageCode::RESET_CALIBRATION: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::RESET_CALIBRATION));
@@ -1508,9 +1518,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::CALIBRATION_INSTANCE: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::CALIBRATION_INSTANCE));
-      if (max_size < 2 + 76) return 0;
+      if (max_size < 2 + 84) return 0;
       write_CalibrationInstance(buffer + 2, std::get<CalibrationInstance>(message.message_data));
-      return 78;
+      return 86;
     }
     case MessageCode::CALIBRATION_PARAMETERS: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::CALIBRATION_PARAMETERS));
@@ -1641,11 +1651,6 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       message.message_data = read_DriveState(buffer + 2);
       return true;
     }
-    case MessageCode::SET_DRIVE_SCHEDULE: {
-      if (size != 2 + 40) return false;
-      message.message_data = read_DriveSchedule(buffer + 2);
-      return true;
-    }
     case MessageCode::SET_STATE_DRIVE_6_SECTOR: {
       if (size != 2 + 20) return false;
       message.message_data = read_DriveState(buffer + 2);
@@ -1657,7 +1662,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::CALIBRATION: {
-      if (size != 2 + 48) return false;
+      if (size != 2 + 68) return false;
       message.message_data = read_Calibration(buffer + 2);
       return true;
     }
@@ -1667,7 +1672,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::SET_CALIBRATION: {
-      if (size != 2 + 48) return false;
+      if (size != 2 + 68) return false;
       message.message_data = read_Calibration(buffer + 2);
       return true;
     }
@@ -1677,7 +1682,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::CALIBRATION_INSTANCE: {
-      if (size != 2 + 76) return false;
+      if (size != 2 + 84) return false;
       message.message_data = read_CalibrationInstance(buffer + 2);
       return true;
     }

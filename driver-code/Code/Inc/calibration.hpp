@@ -22,10 +22,15 @@ static inline hex_mini_drive::CalibrationInstance init_calibration_instance(
   bool zero_speed
 ) {
   return hex_mini_drive::CalibrationInstance {
-    .count = 0,
     .target_pwm = target_pwm,
     .target_speed = target_speed,
     .zero_speed = zero_speed,
+    .idle_count = 0,
+    .u_current_zero = 0.f,
+    .v_current_zero = 0.f,
+    .w_current_zero = 0.f,
+    .count = 0,
+    .stable = false,
     .resistance_excited = false,
     .inductance_excited = false,
     .hysteresis_excited = false,
@@ -34,9 +39,6 @@ static inline hex_mini_drive::CalibrationInstance init_calibration_instance(
     .average_residual_variance = 0.f,
     .average_variance_change = square(calibration_parameters.current_stdev),
     .convergence_progress = 0.f,
-    .u_current_zero = 0.f,
-    .v_current_zero = 0.f,
-    .w_current_zero = 0.f,
     .dc_resistance = 0.f,
     .ac_resistance = 0.f,
     .inductance = 0.f,
@@ -69,6 +71,8 @@ static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout
   
   // Only track the zero offset while we are not actively driving.
   if (idle) {
+    calibration_instance.idle_count += 1;
+
     const auto currents = abc_transform(
       {readout.x_current, readout.y_current}, 
       readout.zero_current
@@ -124,7 +128,7 @@ static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout
     calibration_parameters.stats_ki
   );
 
-  const bool inner_stable = std::fabs(calibration_instance.average_variance_change) < (calibration_parameters.variance_ki * square(calibration_parameters.current_stdev));
+  const bool inner_stable = std::fabs(calibration_instance.average_variance_change) < (calibration_parameters.variance_ki * square(0.5f * calibration_parameters.current_stdev));
   
   if (not inner_stable) return false;
 
@@ -132,11 +136,6 @@ static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout
 
   // Update calibration parameters
   // -----------------------------
-
-  // TODO: what to do about the checks, we can't edit the interrupt readout.
-  // if(not std::isfinite(calibration_instance.resistance) {
-  //   ...
-  // }
 
   const float static_voltage = readout.static_pwm * pwm_to_voltage;
 
@@ -205,10 +204,10 @@ static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout
 
   const float error_left = 1.0f - calibration_instance.convergence_progress;
 
-  const bool stable = (
+  calibration_instance.stable = (
     calibration_instance.count > 16 && 
     error_left < calibration_parameters.stability_threshold
   );
-
-  return stable;
+  
+  return calibration_instance.stable;
 }

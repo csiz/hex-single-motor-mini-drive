@@ -382,22 +382,17 @@ const hex_mini_drive::DriveState freewheel_drive_state = {
 
 constexpr float minimum_resistance = 0.005f; // This is lower than the sense resistors, something definitely wrong if we reach here.
 constexpr float minimum_inductance = 0.000'001f;
-constexpr float minimum_inductance_saliency = 0.000'001'0f;
-constexpr float minimum_hysteresis_loss = 0.000'000'001f;
 
 // Default to a the planetary 3 phase motor.
 const hex_mini_drive::Calibration default_calibration = {
     .u_current_zero = 0.0f,
     .v_current_zero = 0.0f,
     .w_current_zero = 0.0f,
-    // Underestimate resistance.
-    .dc_resistance = minimum_resistance,
-    .ac_resistance = minimum_resistance,
-    // Underestimate inductance.
+    .base_resistance = minimum_resistance,
+    .eddy_resistance_factor = 0.f,
     .inductance = minimum_inductance,
-    .inductance_saliency = minimum_inductance_saliency,
-    .hysteresis_factor = minimum_hysteresis_loss,
-    .eddy_resistance = 0.f,
+    .inductance_saliency = 0.f,
+    .hysteresis_factor = 0.f,
     .baseline_pwm_offset = 12,
     .negative_pwm_offset = -6,
 };
@@ -427,7 +422,7 @@ const hex_mini_drive::CalibrationParameters default_calibration_parameters = {
     .target_pwm_base = 64.f,
     .target_pwm_increment = 16.f,
     .target_pwm_max = 196.f,
-    .speed_base = 110.f * angle_base / static_cast<float>(pwm_cycles_per_second),
+    .speed_base = 440.f * angle_base / static_cast<float>(pwm_cycles_per_second),
     .speed_multiplier = std::pow(2, 1.f / 12.f),
     .speed_max = angle_base / 12.f,
     .nominal_speed_inverse = 1.0f / (4.f * 110.f * angle_base / static_cast<float>(pwm_cycles_per_second)),
