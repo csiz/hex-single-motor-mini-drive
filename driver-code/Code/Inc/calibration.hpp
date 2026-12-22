@@ -32,7 +32,8 @@ static inline hex_mini_drive::CalibrationInstance init_calibration_instance(
     .average_drive_voltage = 0.f,
     .average_current = 0.f,
     .average_residual_variance = 0.f,
-    .gradients_dot = 0.f,
+    .average_variance_change = square(calibration_parameters.current_stdev),
+    .convergence_progress = 0.f,
     .u_current_zero = 0.f,
     .v_current_zero = 0.f,
     .w_current_zero = 0.f,
@@ -46,8 +47,8 @@ static inline hex_mini_drive::CalibrationInstance init_calibration_instance(
   };
 }
 
-// Update calibration from readout and return whether the series should end.
-static inline void calibrate_from_readout(hex_mini_drive::Readout const& readout) {
+// Update calibration from readout and return whether the series should end (stable).
+static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout) {
 
   // Calibration checks
   // ------------------
@@ -87,7 +88,7 @@ static inline void calibrate_from_readout(hex_mini_drive::Readout const& readout
       calibration_instance.w_current_zero + std::get<2>(currents) * calibration_parameters.zero_current_ki
     );
 
-    return;
+    return false;
   }
   // From now on we are definitely calibrating.
 
@@ -109,13 +110,26 @@ static inline void calibrate_from_readout(hex_mini_drive::Readout const& readout
     calibration_parameters.stats_ki
   );
 
+  const float variance_change = readout.residual_variance - calibration_instance.average_residual_variance;
+
   calibration_instance.average_residual_variance = ewma(
     calibration_instance.average_residual_variance,
     readout.residual_variance,
     calibration_parameters.stats_ki
   );
 
+  calibration_instance.average_variance_change = ewma(
+    calibration_instance.average_variance_change,
+    variance_change,
+    calibration_parameters.stats_ki
+  );
+
+  const bool inner_stable = std::fabs(calibration_instance.average_variance_change) < (calibration_parameters.variance_ki * square(calibration_parameters.current_stdev));
   
+  if (not inner_stable) return false;
+
+
+
   // Update calibration parameters
   // -----------------------------
 
@@ -169,7 +183,7 @@ static inline void calibrate_from_readout(hex_mini_drive::Readout const& readout
   calibration_instance.inductance_excited = saliency_excited;
   calibration_instance.hysteresis_excited = hysteresis_excited;
 
-  const float alpha = 0.25f;
+  const float alpha = calibration_parameters.parameters_ki;
 
   calibration_instance.dc_resistance = ewma(calibration_instance.dc_resistance, dc_resistance, alpha);
   calibration_instance.ac_resistance = ewma(calibration_instance.ac_resistance, ac_resistance, alpha);
@@ -183,19 +197,18 @@ static inline void calibrate_from_readout(hex_mini_drive::Readout const& readout
   // Check for stability
   // -------------------
 
-  // Haha, nope, the ewma should stabilize within 2 * 1/ki steps.
+  calibration_instance.convergence_progress = ewma(
+    calibration_instance.convergence_progress,
+    1.0f,
+    calibration_parameters.parameters_ki
+  );
 
-  // TODO: do we need this below?
-  // Keep track of total unexplained variance.
-  // const float gradients_dot = (
-  //   square_current * square(readout.resistance_gradient) +
-  //   square_inductance * (
-  //     square(readout.inductance_gradient) +
-  //     square(readout.inductance_saliency_gradient)
-  //   ) +
-  //   square_hysteresis * square(readout.hysteresis_loss_gradient)
-  // );
+  const float error_left = 1.0f - calibration_instance.convergence_progress;
 
-  // calibration_instance.gradients_dot = ewma(calibration_instance.gradients_dot, gradients_dot, calibration_parameters.stats_ki);
+  const bool stable = (
+    calibration_instance.count > 16 && 
+    error_left < calibration_parameters.stability_threshold
+  );
 
+  return stable;
 }

@@ -421,7 +421,7 @@ const hex_mini_drive::CalibrationParameters default_calibration_parameters = {
     .speed_ki = std::pow(2, -8),
     .motor_constant_ki = std::pow(2, -10),
     .stats_ki = std::pow(2, -4),
-    .instance_duration = std::pow(2, 8 + 2), // time for hysteresis to settle to 95% of what it can reach
+    .instance_duration = std::pow(2, 12), // time for hysteresis to settle to 95% of what it can reach
     .remember_intermediate = true,
     .advance_when_stable = true,
     .target_pwm_base = 64.f,
@@ -434,6 +434,8 @@ const hex_mini_drive::CalibrationParameters default_calibration_parameters = {
     .zero_speed_angle_increment = sixth_circle,
     .zero_speed_pwm_base = 0.f,
     .zero_speed_pwm_max = 32.f,
+    .stability_threshold = std::pow(2, -14),
+    .parameters_ki = std::pow(2, -6)
 };
 
 // The default control parameters should be set to reasonable values for any motor.

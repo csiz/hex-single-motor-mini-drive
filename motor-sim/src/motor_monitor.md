@@ -1695,6 +1695,14 @@ const calibration_parameters_input = Object.fromEntries(
       label: "Zero Speed PWM Max",
       description: "Max PWM at zero speed."
     }],
+    ["stability_threshold", {
+      label: "Stability Threshold",
+      description: "Threshold for considering calibration stable."
+    }],
+    ["parameters_ki", {
+      label: "Parameters Ki",
+      description: "Integral gain for parameters."
+    }],
   ].map(([key, {label, description}]) => {
 
     let parameter_input = Inputs.number([], {

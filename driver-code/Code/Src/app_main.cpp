@@ -509,7 +509,8 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
   // Switch to idle mode if the limit is hit, it's the job of the control mode to prepare before
   // the limit is overcome. But once it's hit we full emergency stop.
   if (undervoltage or overcurrent or overheating) control_mode_idle();
-  else calibrate_from_readout(readout);
+  
+  const bool calibration_stable = calibrate_from_readout(readout);
 
   // Update control
   // --------------
@@ -535,7 +536,7 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
     }
     // Run calibration routine.
     case ControlMode::CALIBRATE: {
-      if (is_idle and calibration_instance.count != 0) finish_calibration_series();
+      if (calibration_stable or (is_idle and calibration_instance.count != 0)) finish_calibration_series();
       break;
     }
   }

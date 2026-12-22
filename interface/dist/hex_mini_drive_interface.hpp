@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.296.0";
+constexpr char const* VERSION_STRING = "0.299.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -617,8 +617,10 @@ struct CalibrationInstance {
   float average_current;
   // Average squared error during this calibration instance.
   float average_residual_variance;
-  // Dot product of gradients.
-  float gradients_dot;
+  // Change residual variance, we can use it to track when the innner loop stabilizes.
+  float average_variance_change;
+  // Progress of convergence.
+  float convergence_progress;
   // Estimated zero-current offset for the U phase.
   float u_current_zero;
   // Estimated zero-current offset for the V phase.
@@ -663,7 +665,9 @@ static inline void write_CalibrationInstance(uint8_t * buffer, CalibrationInstan
   offset += 4;
   write_float32(buffer + offset, value.average_residual_variance);;
   offset += 4;
-  write_float32(buffer + offset, value.gradients_dot);;
+  write_float32(buffer + offset, value.average_variance_change);;
+  offset += 4;
+  write_float32(buffer + offset, value.convergence_progress);;
   offset += 4;
   write_float32(buffer + offset, value.u_current_zero);;
   offset += 4;
@@ -711,7 +715,9 @@ static inline CalibrationInstance read_CalibrationInstance(uint8_t const* buffer
   offset += 4;
   result.average_residual_variance = read_float32(buffer + offset);
   offset += 4;
-  result.gradients_dot = read_float32(buffer + offset);
+  result.average_variance_change = read_float32(buffer + offset);
+  offset += 4;
+  result.convergence_progress = read_float32(buffer + offset);
   offset += 4;
   result.u_current_zero = read_float32(buffer + offset);
   offset += 4;
@@ -1028,6 +1034,10 @@ struct CalibrationParameters {
   float zero_speed_pwm_base;
   // Max PWM at zero speed.
   float zero_speed_pwm_max;
+  // Threshold for considering calibration stable.
+  float stability_threshold;
+  // Integral gain for parameters.
+  float parameters_ki;
 };
 
 static inline void write_CalibrationParameters(uint8_t * buffer, CalibrationParameters const& value) {
@@ -1093,6 +1103,10 @@ static inline void write_CalibrationParameters(uint8_t * buffer, CalibrationPara
   write_float32(buffer + offset, value.zero_speed_pwm_base);;
   offset += 4;
   write_float32(buffer + offset, value.zero_speed_pwm_max);;
+  offset += 4;
+  write_float32(buffer + offset, value.stability_threshold);;
+  offset += 4;
+  write_float32(buffer + offset, value.parameters_ki);;
   offset += 4;
 }
 static inline CalibrationParameters read_CalibrationParameters(uint8_t const* buffer) {
@@ -1161,6 +1175,10 @@ static inline CalibrationParameters read_CalibrationParameters(uint8_t const* bu
   result.zero_speed_pwm_base = read_float32(buffer + offset);
   offset += 4;
   result.zero_speed_pwm_max = read_float32(buffer + offset);
+  offset += 4;
+  result.stability_threshold = read_float32(buffer + offset);
+  offset += 4;
+  result.parameters_ki = read_float32(buffer + offset);
   offset += 4;
   return result;
 }
@@ -1372,9 +1390,9 @@ constexpr size_t message_size(MessageCode code) {
     case MessageCode::GET_CALIBRATION: return 2;
     case MessageCode::SET_CALIBRATION: return 50;
     case MessageCode::RESET_CALIBRATION: return 2;
-    case MessageCode::CALIBRATION_INSTANCE: return 74;
-    case MessageCode::CALIBRATION_PARAMETERS: return 118;
-    case MessageCode::SET_CALIBRATION_PARAMETERS: return 118;
+    case MessageCode::CALIBRATION_INSTANCE: return 78;
+    case MessageCode::CALIBRATION_PARAMETERS: return 126;
+    case MessageCode::SET_CALIBRATION_PARAMETERS: return 126;
     case MessageCode::GET_CALIBRATION_PARAMETERS: return 2;
     case MessageCode::RESET_CALIBRATION_PARAMETERS: return 2;
     case MessageCode::CONTROL_PARAMETERS: return 74;
@@ -1490,21 +1508,21 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::CALIBRATION_INSTANCE: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::CALIBRATION_INSTANCE));
-      if (max_size < 2 + 72) return 0;
+      if (max_size < 2 + 76) return 0;
       write_CalibrationInstance(buffer + 2, std::get<CalibrationInstance>(message.message_data));
-      return 74;
+      return 78;
     }
     case MessageCode::CALIBRATION_PARAMETERS: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::CALIBRATION_PARAMETERS));
-      if (max_size < 2 + 116) return 0;
+      if (max_size < 2 + 124) return 0;
       write_CalibrationParameters(buffer + 2, std::get<CalibrationParameters>(message.message_data));
-      return 118;
+      return 126;
     }
     case MessageCode::SET_CALIBRATION_PARAMETERS: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::SET_CALIBRATION_PARAMETERS));
-      if (max_size < 2 + 116) return 0;
+      if (max_size < 2 + 124) return 0;
       write_CalibrationParameters(buffer + 2, std::get<CalibrationParameters>(message.message_data));
-      return 118;
+      return 126;
     }
     case MessageCode::GET_CALIBRATION_PARAMETERS: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::GET_CALIBRATION_PARAMETERS));
@@ -1659,17 +1677,17 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::CALIBRATION_INSTANCE: {
-      if (size != 2 + 72) return false;
+      if (size != 2 + 76) return false;
       message.message_data = read_CalibrationInstance(buffer + 2);
       return true;
     }
     case MessageCode::CALIBRATION_PARAMETERS: {
-      if (size != 2 + 116) return false;
+      if (size != 2 + 124) return false;
       message.message_data = read_CalibrationParameters(buffer + 2);
       return true;
     }
     case MessageCode::SET_CALIBRATION_PARAMETERS: {
-      if (size != 2 + 116) return false;
+      if (size != 2 + 124) return false;
       message.message_data = read_CalibrationParameters(buffer + 2);
       return true;
     }

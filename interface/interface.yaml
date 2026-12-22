@@ -470,9 +470,12 @@ definitions:
       average_residual_variance:
         type: float32
         doc: Average squared error during this calibration instance.
-      gradients_dot:
+      average_variance_change:
         type: float32
-        doc: Dot product of gradients.
+        doc: Change residual variance, we can use it to track when the innner loop stabilizes.
+      convergence_progress:
+        type: float32
+        doc: Progress of convergence.
       u_current_zero:
         type: float32
         doc: Estimated zero-current offset for the U phase.
@@ -725,7 +728,12 @@ definitions:
       zero_speed_pwm_max:
         type: float32
         doc: Max PWM at zero speed.
-
+      stability_threshold:
+        type: float32
+        doc: Threshold for considering calibration stable.
+      parameters_ki:
+        type: float32
+        doc: Integral gain for parameters.
 
   ControlParameters:
     doc: |
