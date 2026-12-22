@@ -1165,7 +1165,6 @@ const plot_current_calibration = plot_lines({
     {y: "current_magnitude", label: "Current Magnitude", color: colors_categories[0]},
     {y: "residual_stdev", label: "Residual Stdev", color: colors_categories[1]},
     {y: "fast_current_magnitude", label: "Fast Current", color: colors_categories[2]},
-    {y: "static_current_magnitude", label: "Slow Current", color: colors_categories[3]},
     {y: "n1fast_current_magnitude", label: "N1 Fast Current", color: colors_categories[4]},
     {y: "p2fast_current_magnitude", label: "P2 Fast Current", color: colors_categories[5]},
     {y: "emf_current_magnitude", label: "EMF Current", color: colors_categories[7]},
@@ -1187,7 +1186,6 @@ const plot_angles_calibration = plot_lines({
     {y: "emf_current_angle", label: "EMF Angle", color: colors_categories[3]},
     {y: (d) => normalize_radians(2.0 * d.emf_current_angle) * 0.5, label: "EMF axis", color: colors_categories[3]},
     {y: "fast_current_angle", label: "Fast Current Angle", color: colors_categories[5]},
-    {y: "static_current_angle", label: "Slow Angle", color: colors_categories[6]},
     {y: "n1fast_current_angle", label: "N1 Fast Angle", color: colors_categories[7]},
     {y: (d) => (d.n1fast_current_angle * 0.5), label: "Saliency axis", color: colors_categories[8]},
     {y: "p2fast_current_angle", label: "P2 Fast Angle", color: colors_categories[8]},
@@ -1261,21 +1259,6 @@ const plot_rotating_with_emf_angle = plot_lines({
   curve,
 });
 
-const plot_rotating_with_static_angle = plot_lines({
-  subtitle: "Rotating Frame (+static_angle)",
-  description: "X and Y residuals.",
-  width: 1200, height: 400,
-  x: "time",
-  x_label: "Time (ms)",
-  y_label: "Current (A)",
-  channels: [
-    {y: "static_d_current", label: "Slow D", color: colors_categories[4]},
-    {y: "static_q_current", label: "Slow Q", color: colors_categories[5]},
-    {y: "static_expected_d_current", label: "Expected D", color: d3.color(colors_categories[4]).darker(1)},
-    {y: "static_expected_q_current", label: "Expected Q", color: d3.color(colors_categories[5]).darker(1)},
-  ],
-  curve,
-});
 
 const plot_static_residuals = plot_lines({
   subtitle: "Static Residuals",
@@ -1322,7 +1305,6 @@ const monitoring_plots = {
   plot_rotating_with_n1fast_angle,
   plot_rotating_with_p2fast_angle,
   plot_rotating_with_emf_angle,
-  plot_rotating_with_static_angle,
   plot_static_residuals,
 };
 

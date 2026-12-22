@@ -216,15 +216,12 @@ void ADC1_2_IRQHandler(void){
     // The same argument applies to hysteresis, but this angle rotates with negative of the rotor speed.
     const int32_t predicted_hysteresis_angle = readout.p2fast_current_angle - static_cast<int32_t>(readout.speed);
 
-    const int32_t absolute_static_angle = readout.static_current_angle + readout.static_angle;
     const int32_t absolute_fast_angle = readout.fast_current_angle + readout.fast_angle;
     const int32_t absolute_n1fast_angle = predicted_saliency_angle - readout.fast_angle;
     const int32_t absolute_p2fast_angle = predicted_hysteresis_angle + 2 * readout.fast_angle;
     
     const float sin_emf = get_sin(predicted_emf_current_angle);
     const float cos_emf = get_cos(predicted_emf_current_angle);
-    const float static_sin = get_sin(absolute_static_angle);
-    const float static_cos = get_cos(absolute_static_angle);
     const float fast_sin = get_sin(absolute_fast_angle);
     const float fast_cos = get_cos(absolute_fast_angle);
     const float n1fast_sin = get_sin(absolute_n1fast_angle);
@@ -232,9 +229,6 @@ void ADC1_2_IRQHandler(void){
     const float p2fast_sin = get_sin(absolute_p2fast_angle);
     const float p2fast_cos = get_cos(absolute_p2fast_angle);
 
-    const float static_x_current = static_cos * readout.static_current_magnitude;
-    const float static_y_current = static_sin * readout.static_current_magnitude;
-    
     const float fast_x_current = fast_cos * readout.fast_current_magnitude;
     const float fast_y_current = fast_sin * readout.fast_current_magnitude;
 
@@ -249,7 +243,6 @@ void ADC1_2_IRQHandler(void){
 
     const float x_residual = (
         readout.x_current -
-        static_x_current -
         fast_x_current -
         n1fast_x_current -
         p2fast_x_current -
@@ -257,7 +250,6 @@ void ADC1_2_IRQHandler(void){
     );
     const float y_residual = (
         readout.y_current -
-        static_y_current -
         fast_y_current -
         n1fast_y_current -
         p2fast_y_current -
@@ -275,8 +267,7 @@ void ADC1_2_IRQHandler(void){
     // --------------------
     // ! Don't track EMF when static is active because it competes for the same error and both values blow up!
         
-    const bool static_is_active = readout.static_pwm != 0;
-    const bool enable_emf_tracking = not static_is_active;
+    const bool emf_independent_of_static = readout.static_pwm == 0;
 
     // EMF frame tracking
     // ------------------
@@ -293,13 +284,16 @@ void ADC1_2_IRQHandler(void){
         sin_emf,
         angle_scaling,
         calibration_parameters.emf_ki,
-        enable_emf_tracking
+        true
     );
 
-    // Check if the EMF angle is relatively stable. This is a proxy for detecting emf because at 0 speed, 0 emf, and
-    // random noise readings for the u, v, w phases we should detect a random emf voltage of very low magnitude. Which
-    // causes the angle to jump wildy and stabilize at about 90degree sqrt(variance).
-    const bool emf_detected = square(readout.emf_current_magnitude) > (readout.residual_variance * calibration_parameters.emf_detected_threshold);
+    // Detect if EMF is present based on magnitude of the emf tracker, but ignore if we are driving
+    // a static current, in that case EMF most likely oscillates around the current setpoint, and is
+    // very hard to disambiguate from the static current.
+    const bool emf_detected = (
+        emf_independent_of_static and
+        (square(readout.emf_current_magnitude) > (readout.residual_variance * calibration_parameters.emf_detected_threshold))
+    );
 
     const int32_t emf_angle_error = readout.emf_current_angle - predicted_emf_current_angle;
     
@@ -314,6 +308,9 @@ void ADC1_2_IRQHandler(void){
     // Compensate by the square of the adjustment factor to get a scaled variance threshold.
     const float angle_variance_threshold = square(calibration_parameters.emf_ki) * calibration_parameters.emf_angle_fix_threshold;
     
+    // Check if the EMF angle is relatively stable. This is a proxy for detecting emf because at 0 speed, 0 emf, and
+    // random noise readings for the u, v, w phases we should detect a random emf voltage of very low magnitude. Which
+    // causes the angle to jump wildy and stabilize at about 90degree sqrt(variance).
     const bool emf_angle_fix = readout.emf_angle_variance < angle_variance_threshold;
 
     readout.emf_speed = ewma(
@@ -325,17 +322,6 @@ void ADC1_2_IRQHandler(void){
     // Declare that we have an EMF fix if our speed is greater than the measurment error.
     const bool emf_fix = square(readout.emf_speed) > readout.emf_angle_variance;
     
-    std::tie(readout.static_current_magnitude, readout.static_current_angle) = vector_gradient_descent(
-        readout.static_current_magnitude,
-        readout.static_current_angle,
-        x_residual,
-        y_residual,
-        static_cos,
-        static_sin,
-        angle_scaling,
-        calibration_parameters.dc_resistance_ki,
-        static_is_active
-    );
 
     // Second disambiguation
     // ---------------------
@@ -411,6 +397,7 @@ void ADC1_2_IRQHandler(void){
     const int32_t emf_angle_adjustment = emf_fix * calibration_parameters.angle_from_emf_ki *
         (readout.emf_current_angle + sign(readout.emf_speed) * quarter_circle - readout.predicted_angle);
 
+    // TODO: this one needs another offset by the delta_1 resitance/inductance angle lag. Or something like that.
     const int32_t saliency_angle_adjustment = saliency_detected * calibration_parameters.angle_from_saliency_ki * 
         (readout.n1fast_current_angle - 2 * readout.predicted_angle);
 

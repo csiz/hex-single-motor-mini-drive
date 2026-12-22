@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.304.0";
+constexpr char const* VERSION_STRING = "0.305.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -226,10 +226,6 @@ struct Readout {
   float static_pwm;
   // Current angle of the static driving signal.
   int32_t static_angle;
-  // Magnitude of the static current vector.
-  float static_current_magnitude;
-  // Angle of the static current vector.
-  int32_t static_current_angle;
   // Best tracking estimate of the current induced by the EMF voltage.
   float emf_current_magnitude;
   // Angle of the current vector inducted by the EMF.
@@ -323,10 +319,6 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 4;
   write_int32(buffer + offset, value.static_angle);;
   offset += 4;
-  write_float32(buffer + offset, value.static_current_magnitude);;
-  offset += 4;
-  write_int32(buffer + offset, value.static_current_angle);;
-  offset += 4;
   write_float32(buffer + offset, value.emf_current_magnitude);;
   offset += 4;
   write_int32(buffer + offset, value.emf_current_angle);;
@@ -408,10 +400,6 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   result.static_pwm = read_float32(buffer + offset);
   offset += 4;
   result.static_angle = read_int32(buffer + offset);
-  offset += 4;
-  result.static_current_magnitude = read_float32(buffer + offset);
-  offset += 4;
-  result.static_current_angle = read_int32(buffer + offset);
   offset += 4;
   result.emf_current_magnitude = read_float32(buffer + offset);
   offset += 4;
@@ -1422,7 +1410,7 @@ constexpr size_t message_size(MessageCode code) {
     case MessageCode::NULL_MESSAGE_CODE: return 2;
     case MessageCode::GET_VERSION: return 2;
     case MessageCode::VERSION: return 66;
-    case MessageCode::READOUT: return 134;
+    case MessageCode::READOUT: return 126;
     case MessageCode::INFO: return 18;
     case MessageCode::STREAM_READOUTS: return 6;
     case MessageCode::GET_READOUTS_SNAPSHOT: return 6;
@@ -1474,9 +1462,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::READOUT: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::READOUT));
-      if (max_size < 2 + 132) return 0;
+      if (max_size < 2 + 124) return 0;
       write_Readout(buffer + 2, std::get<Readout>(message.message_data));
-      return 134;
+      return 126;
     }
     case MessageCode::INFO: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::INFO));
@@ -1642,7 +1630,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::READOUT: {
-      if (size != 2 + 132) return false;
+      if (size != 2 + 124) return false;
       message.message_data = read_Readout(buffer + 2);
       return true;
     }

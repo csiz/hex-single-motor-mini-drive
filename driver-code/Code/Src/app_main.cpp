@@ -515,7 +515,6 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
 
   // Check if the readout values are valid.
   if(not (
-    std::isfinite(readout.static_current_magnitude) and
     std::isfinite(readout.emf_current_magnitude) and
     std::isfinite(readout.fast_current_magnitude) and
     std::isfinite(readout.n1fast_current_magnitude) and

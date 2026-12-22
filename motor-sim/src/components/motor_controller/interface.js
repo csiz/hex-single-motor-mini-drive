@@ -84,9 +84,6 @@ export function parse_readout(bare_readout, previous_readout) {
   const x_current = bare_readout.x_current;
   const y_current = bare_readout.y_current;
 
-  const static_current_magnitude = bare_readout.static_current_magnitude;
-  const static_current_angle = angle_units_to_radians(bare_readout.static_current_angle);
-
   const emf_current_magnitude = bare_readout.emf_current_magnitude;
   const emf_current_angle = angle_units_to_radians(bare_readout.emf_current_angle);
   const emf_speed = speed_units_to_rotations_per_second(bare_readout.emf_speed);
@@ -148,11 +145,6 @@ export function parse_readout(bare_readout, previous_readout) {
   const emf_x_current = emf_current_magnitude * Math.cos(emf_current_angle);
   const emf_y_current = emf_current_magnitude * Math.sin(emf_current_angle);
 
-  const absolute_static_angle = normalize_radians(static_current_angle + static_angle);
-  
-  const static_x_current = static_current_magnitude * Math.cos(absolute_static_angle);
-  const static_y_current = static_current_magnitude * Math.sin(absolute_static_angle);
-
   const absolute_fast_angle = normalize_radians(fast_current_angle + fast_angle);
   const fast_x_current = fast_current_magnitude * Math.cos(absolute_fast_angle);
   const fast_y_current = fast_current_magnitude * Math.sin(absolute_fast_angle);
@@ -168,7 +160,6 @@ export function parse_readout(bare_readout, previous_readout) {
 
   const x_residual = (
     x_current -
-    static_x_current -
     fast_x_current -
     n1fast_x_current -
     p2fast_x_current -
@@ -177,23 +168,17 @@ export function parse_readout(bare_readout, previous_readout) {
 
   const y_residual = (
     y_current -
-    static_y_current -
     fast_y_current -
     n1fast_y_current -
     p2fast_y_current -
     emf_y_current
   );
 
-  const rotate_static = rotator(-static_angle);
   const rotate_fast = rotator(-fast_angle);
   const rotate_n1fast = rotator(fast_angle);
   const rotate_p2fast = rotator(-2 * fast_angle);
   const rotate_emf = rotator(-emf_current_angle);
 
-  const [static_expected_d_current, static_expected_q_current] = rotate_static(
-    x_residual + static_x_current, y_residual + static_y_current);
-  const [static_d_current, static_q_current] = rotate_static(
-    static_x_current, static_y_current);
   const [fast_expected_d_current, fast_expected_q_current] = rotate_fast(
     x_residual + fast_x_current, y_residual + fast_y_current);
   const [fast_d_current, fast_q_current] = rotate_fast(
@@ -271,9 +256,6 @@ export function parse_readout(bare_readout, previous_readout) {
     static_angle,
     static_pwm,
 
-    static_d_current, static_q_current,
-    static_x_current, static_y_current,
-    static_expected_d_current, static_expected_q_current,
     emf_x_current, emf_y_current,
     x_residual, y_residual,
 
@@ -298,8 +280,6 @@ export function parse_readout(bare_readout, previous_readout) {
     emf_expected_d_current, emf_expected_q_current,
     emf_d_current, emf_q_current,
 
-    static_current_magnitude,
-    static_current_angle,
     emf_current_magnitude,
     emf_current_angle,
     fast_current_magnitude,

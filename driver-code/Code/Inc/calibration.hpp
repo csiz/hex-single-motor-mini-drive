@@ -139,9 +139,9 @@ static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout
 
   const float static_voltage = readout.static_pwm * pwm_to_voltage;
 
-  const bool static_excited = square(readout.static_current_magnitude) > 4 * readout.residual_variance;
+  const bool static_excited = (readout.static_pwm != 0) and square(readout.emf_current_magnitude) > 4 * readout.residual_variance;
 
-  const float dc_resistance = static_voltage / (static_excited ? readout.static_current_magnitude : std::numeric_limits<float>::infinity());
+  const float dc_resistance = static_voltage / (static_excited ? readout.emf_current_magnitude : std::numeric_limits<float>::infinity());
 
   const float fast_voltage = readout.fast_pwm * pwm_to_voltage;
 
