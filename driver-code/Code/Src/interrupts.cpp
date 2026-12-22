@@ -210,15 +210,12 @@ void ADC1_2_IRQHandler(void){
     // Advance the emf current angle by the emf speed itself.
     const int32_t predicted_emf_current_angle = readout.emf_current_angle + static_cast<int32_t>(readout.emf_speed);
 
-    
+    // Eh, saliency barely tracks speed well, but it does help a little.
     const int32_t predicted_saliency_angle = readout.n1fast_current_angle + static_cast<int32_t>(readout.saliency_speed);
-
-    // The same argument applies to hysteresis, but this angle rotates with negative of the rotor speed.
-    const int32_t predicted_hysteresis_angle = readout.p2fast_current_angle - static_cast<int32_t>(readout.speed);
 
     const int32_t absolute_fast_angle = readout.fast_current_angle + readout.fast_angle;
     const int32_t absolute_n1fast_angle = predicted_saliency_angle - readout.fast_angle;
-    const int32_t absolute_p2fast_angle = predicted_hysteresis_angle + 2 * readout.fast_angle;
+    const int32_t absolute_p2fast_angle = readout.p2fast_current_angle + 2 * readout.fast_angle;
     
     const float sin_emf = get_sin(predicted_emf_current_angle);
     const float cos_emf = get_cos(predicted_emf_current_angle);
@@ -265,7 +262,9 @@ void ADC1_2_IRQHandler(void){
 
     // First disambiguation
     // --------------------
-    // ! Don't track EMF when static is active because it competes for the same error and both values blow up!
+    // We can only track either the static current or EMF, the values blow up if both are active.
+    // So we just use the EMF tracker as a perturbation to the expected static current when static_pwm
+    // is active.
         
     const bool emf_independent_of_static = readout.static_pwm == 0;
 
@@ -373,7 +372,7 @@ void ADC1_2_IRQHandler(void){
 
     std::tie(readout.p2fast_current_magnitude, readout.p2fast_current_angle) = vector_gradient_descent(
         readout.p2fast_current_magnitude,
-        predicted_hysteresis_angle,
+        readout.p2fast_current_angle,
         x_residual,
         y_residual,
         p2fast_cos,
