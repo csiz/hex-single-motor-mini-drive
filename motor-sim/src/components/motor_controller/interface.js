@@ -8,8 +8,8 @@ import {
   calculate_temperature, 
   angle_units_to_radians, 
   radians_to_angle_units,
-  speed_units_to_rotations_per_millisecond,
-  rotations_per_millisecond_to_radians_per_cycle,
+  speed_units_to_rotations_per_second,
+  rotations_per_second_to_radians_per_cycle,
   parse_state_flags, get_hall_sector,
   sin_120, two_thirds_sin_120,
 } from './constants.js';
@@ -67,7 +67,7 @@ export function parse_readout(bare_readout, previous_readout) {
   const angle = angle_units_to_radians(bare_readout.angle);
   const predicted_angle = angle_units_to_radians(bare_readout.predicted_angle);
   const angle_adjustment = normalize_radians(angle - predicted_angle);
-  const speed = speed_units_to_rotations_per_millisecond(bare_readout.speed);
+  const speed = speed_units_to_rotations_per_second(bare_readout.speed);
 
   // Get the raw readout values.
 
@@ -76,7 +76,7 @@ export function parse_readout(bare_readout, previous_readout) {
 
 
   const fast_pwm = bare_readout.fast_pwm;
-  const fast_speed = speed_units_to_rotations_per_millisecond(bare_readout.fast_speed);
+  const fast_speed = speed_units_to_rotations_per_second(bare_readout.fast_speed);
   const fast_angle = angle_units_to_radians(bare_readout.fast_angle);
   const static_pwm = bare_readout.static_pwm;
   const static_angle = angle_units_to_radians(bare_readout.static_angle);
@@ -89,16 +89,16 @@ export function parse_readout(bare_readout, previous_readout) {
 
   const emf_current_magnitude = bare_readout.emf_current_magnitude;
   const emf_current_angle = angle_units_to_radians(bare_readout.emf_current_angle);
-  const emf_speed = speed_units_to_rotations_per_millisecond(bare_readout.emf_speed);
+  const emf_speed = speed_units_to_rotations_per_second(bare_readout.emf_speed);
   const emf_angle_stdev = angle_units_to_radians(Math.sqrt(bare_readout.emf_angle_variance));
-  const emf_speed_stdev = speed_units_to_rotations_per_millisecond(Math.sqrt(bare_readout.emf_angle_variance));
+  const emf_speed_stdev = speed_units_to_rotations_per_second(Math.sqrt(bare_readout.emf_angle_variance));
 
   const fast_current_magnitude = bare_readout.fast_current_magnitude;
   const fast_current_angle = angle_units_to_radians(bare_readout.fast_current_angle);
 
   const n1fast_current_magnitude = bare_readout.n1fast_current_magnitude;
   const n1fast_current_angle = angle_units_to_radians(bare_readout.n1fast_current_angle);
-  const saliency_speed = speed_units_to_rotations_per_millisecond(bare_readout.saliency_speed);
+  const saliency_speed = speed_units_to_rotations_per_second(bare_readout.saliency_speed);
   const p2fast_current_magnitude = bare_readout.p2fast_current_magnitude;
   const p2fast_current_angle = angle_units_to_radians(bare_readout.p2fast_current_angle);
 
@@ -373,7 +373,7 @@ export function make_calibration(calibration){
 export function parse_calibration_instance(bare_calibration_instance){
   return {
     ...bare_calibration_instance,
-    target_speed: speed_units_to_rotations_per_millisecond(bare_calibration_instance.target_speed),
+    target_speed: speed_units_to_rotations_per_second(bare_calibration_instance.target_speed),
     average_residual_stdev: Math.sqrt(bare_calibration_instance.average_residual_variance),
     gradients_dot: Math.sign(bare_calibration_instance.gradients_dot) * Math.sqrt(Math.abs(bare_calibration_instance.gradients_dot)),
     saliency_angle: angle_units_to_radians(bare_calibration_instance.saliency_angle),

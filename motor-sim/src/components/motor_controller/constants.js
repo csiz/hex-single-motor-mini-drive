@@ -62,16 +62,16 @@ export function angle_units_to_radians(angle){
   return normalize_radians(angle * 2 * Math.PI / angle_base);
 }
 
-export function speed_units_to_rotations_per_millisecond(speed){
-  return speed * cycles_per_millisecond / angle_base;
+export function speed_units_to_rotations_per_second(speed){
+  return speed * pwm_cycles_per_second / angle_base;
 }
 
-export function rotations_per_millisecond_to_speed_units(speed){
-  return angle_base * speed / cycles_per_millisecond;
+export function rotations_per_second_to_speed_units(speed){
+  return angle_base * speed / pwm_cycles_per_second;
 }
 
-export function rotations_per_millisecond_to_radians_per_cycle(speed){
-  return angle_units_to_radians(rotations_per_millisecond_to_speed_units(speed));
+export function rotations_per_second_to_radians_per_cycle(speed){
+  return angle_units_to_radians(rotations_per_second_to_speed_units(speed));
 }
 
 

@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <stm32g4xx_hal.h>
 #include <stm32g4xx_ll_cordic.h>
@@ -116,13 +117,21 @@ static inline void start_calibration_series() {
       .motor_flags = ENABLE_ALL_OUTPUTS,
       .fast_pwm = calibration_instance.target_pwm,
       .fast_speed = calibration_instance.target_speed,
-      .static_pwm = calibration_parameters.zero_speed_pwm_max,
+      .static_pwm = 0,
       .static_angle = 0,
     });
   }
 }
 
 static inline void control_mode_calibrate_chirp(hex_mini_drive::Calibration const& active_calibration){
+  // Reset the instance count and tracking sums.
+  calibration.instance_count = 0;
+  calibration.sum_resistance = 0;
+  calibration.sum_speed = 0;
+  calibration.sum_resistance_speed = 0;
+  calibration.sum_square_resistance = 0;
+  calibration.sum_square_speed = 0;
+  
   calibration_instance = init_calibration_instance(
     calibration_parameters.target_pwm_base, 
     calibration_parameters.speed_base,
@@ -434,6 +443,26 @@ static inline void finish_calibration_series(){
       }
     }
   } else {
+    // Store the running average of calibration instance to the main calibration store.
+    if (calibration_instance.stable and calibration_instance.resistance_excited) {
+      const float abs_speed_radians_per_second = faster_abs(calibration_instance.target_speed * speed_units_to_radians_per_second);
+
+      calibration.instance_count += 1;
+      calibration.sum_resistance += calibration_instance.ac_resistance;
+      calibration.sum_speed += abs_speed_radians_per_second;
+      calibration.sum_resistance_speed += calibration_instance.ac_resistance * abs_speed_radians_per_second;
+      calibration.sum_square_resistance += square(calibration_instance.ac_resistance);
+      calibration.sum_square_speed += square(abs_speed_radians_per_second);
+
+      const float slope_nominator = calibration.instance_count * calibration.sum_resistance_speed - calibration.sum_resistance * calibration.sum_speed;
+      const float slope_denominator = calibration.instance_count * calibration.sum_square_speed - square(calibration.sum_speed);
+
+      if (slope_denominator > std::numeric_limits<float>::epsilon()) {
+        calibration.eddy_resistance_factor = slope_nominator / slope_denominator;
+        calibration.base_resistance = (calibration.sum_resistance - calibration.eddy_resistance_factor * calibration.sum_speed) / static_cast<float>(calibration.instance_count);
+      }
+    }
+
     // Multiply speed so we go through a whole octave scale.
     calibration_instance.target_speed *= calibration_parameters.speed_multiplier;
 
@@ -792,8 +821,6 @@ void app_tick() {
 
 //     return update_motor_torque_speed(drive_state, readout);
 // }
-
-// TODO: reimplement the safety limits in the main loop, we get here once more...
 
 // // Calculate the power use
 // // -----------------------

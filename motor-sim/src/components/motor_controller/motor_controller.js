@@ -240,10 +240,9 @@ export class MotorController {
       }
       case MessageCode.CALIBRATION_INSTANCE: {
         message = parse_calibration_instance(bare_message);
-        this.calibration_instance = message;
+        this.calibration_instance = {...this.calibration, ...message};
         const {target_speed, target_pwm} = message;
-        this.calibration_series.set(`{speed: ${target_speed}, pwm: ${target_pwm}}`, message);
-        console.log(message);
+        this.calibration_series.set(`{speed: ${target_speed}, pwm: ${target_pwm}}`, this.calibration_instance);
         break;
       }
       case MessageCode.CALIBRATION_PARAMETERS: {

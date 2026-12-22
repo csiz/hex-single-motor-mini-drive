@@ -328,10 +328,10 @@ const command_duration = transformed_input_value(command_duration_slider, (milli
 const command_fast_speed_slider = inputs_wide_range(
   [
     0.0,
-    speed_units_to_rotations_per_millisecond(max_angular_speed)
+    speed_units_to_rotations_per_second(max_angular_speed)
   ], 
-  {value: 1.2, step: 0.01, label: "Angular speed value (rotations/ms)"});
-const command_fast_speed = transformed_input_value(command_fast_speed_slider, rotations_per_millisecond_to_speed_units);
+  {value: 1200, step: 10, label: "Angular speed value (rotations/s)"});
+const command_fast_speed = transformed_input_value(command_fast_speed_slider, rotations_per_second_to_speed_units);
 
 // Choose the target angle for certain commands.
 const command_angle_slider = inputs_wide_range([-Math.PI, Math.PI], {value: 0, step: 0.01, label: "Command angle (radians):"});
@@ -956,7 +956,7 @@ const plot_speed = plot_lines({
   width: 1200, height: 300,
   x: "time",
   x_label: "Time (ms)",
-  y_label: "Angular Speed (rotations/ms)",
+  y_label: "Angular Speed (rotations/s)",
   channels: [
     {y: "speed", label: "Magnet Angular Speed", color: colors_categories[0]},
     {y: "fast_speed", label: "Fast PWM Speed", color: colors_categories[1]},
@@ -1471,6 +1471,7 @@ const calibration_series_resistance_plot = plot_lines({
   channels: [
     {y: (d) => (d.resistance_excited > 0 && d.stable) ? d.ac_resistance : null, label: "AC Resistance", color: colors_categories[0]},
     {y: (d) => (d.resistance_excited > 0 && d.stable) ? d.dc_resistance : null, label: "DC Resistance", color: colors_categories[4]},
+    {y: (d) => (d.base_resistance + d.eddy_resistance_factor * 2 * Math.PI * Math.abs(d.target_speed)), label: "Expected Resistance", color: colors_categories[6]},
   ],
   default_draw: draw_circles_of_size(function(d) { return 2 * Math.sqrt(d.target_pwm / 64.0); }),
 });
@@ -1956,8 +1957,8 @@ import {
   PWM_BASE, HISTORY_SIZE, ENABLE_ALL_OUTPUTS, DISABLE_ALL_OUTPUTS,
   pwm_cycles_per_second, cycles_per_millisecond, millis_per_cycle, max_timeout, pwm_period, 
   radians_to_angle_units, 
-  rotations_per_millisecond_to_speed_units,
-  speed_units_to_rotations_per_millisecond,
+  rotations_per_second_to_speed_units,
+  speed_units_to_rotations_per_second,
   max_drive_current, max_drive_power, max_angular_speed,
 } from "./components/motor_controller/constants.js";
 
