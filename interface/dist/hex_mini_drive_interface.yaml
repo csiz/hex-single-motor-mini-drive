@@ -334,6 +334,20 @@ definitions:
         type: uint8
         doc: Counter for direction fixes.
 
+      expected_static_d_current:
+        type: float32
+        doc: Expected static current on the D axis (its always on the D axis).
+      expected_static_q_current:
+        type: float32
+        doc: Expected static current on the Q axis (except when we've just jumped to a new static vector so we rotated some on the Q axis).
+      expected_fast_d_current:
+        type: float32
+        doc: Expected fast current on the D axis of the fast frame, caused by resistance.
+      expected_fast_q_current:
+        type: float32
+        doc: Expected fast current on the Q axis of the fast frame, caused by inductance.
+
+
   StreamReadouts:
     doc: |
       Continuously send readouts of the motor driver internal state.
@@ -456,6 +470,14 @@ definitions:
       sum_hysteresis_factor:
         type: float32
         doc: Sum of hysteresis from all instances.
+
+      expected_ki:
+        type: float32
+        doc: Integration constant for expectation updates, determined by RL frequency.
+
+      base_resistance_inverse:
+        type: float32
+        doc: Base resistance inverse.
 
   DriveState:
     doc: |

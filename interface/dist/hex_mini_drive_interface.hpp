@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.305.0";
+constexpr char const* VERSION_STRING = "0.307.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -271,6 +271,14 @@ struct Readout {
   uint8_t saliency_detected_counter;
   // Counter for direction fixes.
   uint8_t direction_fix_counter;
+  // Expected static current on the D axis (its always on the D axis).
+  float expected_static_d_current;
+  // Expected static current on the Q axis (except when we've just jumped to a new static vector so we rotated some on the Q axis).
+  float expected_static_q_current;
+  // Expected fast current on the D axis of the fast frame, caused by resistance.
+  float expected_fast_d_current;
+  // Expected fast current on the Q axis of the fast frame, caused by inductance.
+  float expected_fast_q_current;
 };
 
 static inline void write_Readout(uint8_t * buffer, Readout const& value) {
@@ -351,6 +359,14 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 1;
   write_uint8(buffer + offset, value.direction_fix_counter);;
   offset += 1;
+  write_float32(buffer + offset, value.expected_static_d_current);;
+  offset += 4;
+  write_float32(buffer + offset, value.expected_static_q_current);;
+  offset += 4;
+  write_float32(buffer + offset, value.expected_fast_d_current);;
+  offset += 4;
+  write_float32(buffer + offset, value.expected_fast_q_current);;
+  offset += 4;
 }
 static inline Readout read_Readout(uint8_t const* buffer) {
   size_t offset = 0;
@@ -433,6 +449,14 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   offset += 1;
   result.direction_fix_counter = read_uint8(buffer + offset);
   offset += 1;
+  result.expected_static_d_current = read_float32(buffer + offset);
+  offset += 4;
+  result.expected_static_q_current = read_float32(buffer + offset);
+  offset += 4;
+  result.expected_fast_d_current = read_float32(buffer + offset);
+  offset += 4;
+  result.expected_fast_q_current = read_float32(buffer + offset);
+  offset += 4;
   return result;
 }
 // Continuously send readouts of the motor driver internal state.
@@ -541,6 +565,10 @@ struct Calibration {
   uint32_t hysteresis_count;
   // Sum of hysteresis from all instances.
   float sum_hysteresis_factor;
+  // Integration constant for expectation updates, determined by RL frequency.
+  float expected_ki;
+  // Base resistance inverse.
+  float base_resistance_inverse;
 };
 
 static inline void write_Calibration(uint8_t * buffer, Calibration const& value) {
@@ -588,6 +616,10 @@ static inline void write_Calibration(uint8_t * buffer, Calibration const& value)
   write_uint32(buffer + offset, value.hysteresis_count);;
   offset += 4;
   write_float32(buffer + offset, value.sum_hysteresis_factor);;
+  offset += 4;
+  write_float32(buffer + offset, value.expected_ki);;
+  offset += 4;
+  write_float32(buffer + offset, value.base_resistance_inverse);;
   offset += 4;
 }
 static inline Calibration read_Calibration(uint8_t const* buffer) {
@@ -638,6 +670,10 @@ static inline Calibration read_Calibration(uint8_t const* buffer) {
   result.hysteresis_count = read_uint32(buffer + offset);
   offset += 4;
   result.sum_hysteresis_factor = read_float32(buffer + offset);
+  offset += 4;
+  result.expected_ki = read_float32(buffer + offset);
+  offset += 4;
+  result.base_resistance_inverse = read_float32(buffer + offset);
   offset += 4;
   return result;
 }
@@ -1410,7 +1446,7 @@ constexpr size_t message_size(MessageCode code) {
     case MessageCode::NULL_MESSAGE_CODE: return 2;
     case MessageCode::GET_VERSION: return 2;
     case MessageCode::VERSION: return 66;
-    case MessageCode::READOUT: return 126;
+    case MessageCode::READOUT: return 142;
     case MessageCode::INFO: return 18;
     case MessageCode::STREAM_READOUTS: return 6;
     case MessageCode::GET_READOUTS_SNAPSHOT: return 6;
@@ -1420,9 +1456,9 @@ constexpr size_t message_size(MessageCode code) {
     case MessageCode::SET_DRIVE_STATE: return 22;
     case MessageCode::SET_STATE_DRIVE_6_SECTOR: return 22;
     case MessageCode::SET_STATE_SEEK_ANGLE: return 22;
-    case MessageCode::CALIBRATION: return 90;
+    case MessageCode::CALIBRATION: return 98;
     case MessageCode::GET_CALIBRATION: return 2;
-    case MessageCode::SET_CALIBRATION: return 90;
+    case MessageCode::SET_CALIBRATION: return 98;
     case MessageCode::RESET_CALIBRATION: return 2;
     case MessageCode::CALIBRATION_INSTANCE: return 86;
     case MessageCode::CALIBRATION_PARAMETERS: return 126;
@@ -1462,9 +1498,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::READOUT: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::READOUT));
-      if (max_size < 2 + 124) return 0;
+      if (max_size < 2 + 140) return 0;
       write_Readout(buffer + 2, std::get<Readout>(message.message_data));
-      return 126;
+      return 142;
     }
     case MessageCode::INFO: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::INFO));
@@ -1516,9 +1552,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::CALIBRATION: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::CALIBRATION));
-      if (max_size < 2 + 88) return 0;
+      if (max_size < 2 + 96) return 0;
       write_Calibration(buffer + 2, std::get<Calibration>(message.message_data));
-      return 90;
+      return 98;
     }
     case MessageCode::GET_CALIBRATION: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::GET_CALIBRATION));
@@ -1526,9 +1562,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::SET_CALIBRATION: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::SET_CALIBRATION));
-      if (max_size < 2 + 88) return 0;
+      if (max_size < 2 + 96) return 0;
       write_Calibration(buffer + 2, std::get<Calibration>(message.message_data));
-      return 90;
+      return 98;
     }
     case MessageCode::RESET_CALIBRATION: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::RESET_CALIBRATION));
@@ -1630,7 +1666,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::READOUT: {
-      if (size != 2 + 124) return false;
+      if (size != 2 + 140) return false;
       message.message_data = read_Readout(buffer + 2);
       return true;
     }
@@ -1680,7 +1716,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::CALIBRATION: {
-      if (size != 2 + 88) return false;
+      if (size != 2 + 96) return false;
       message.message_data = read_Calibration(buffer + 2);
       return true;
     }
@@ -1690,7 +1726,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::SET_CALIBRATION: {
-      if (size != 2 + 88) return false;
+      if (size != 2 + 96) return false;
       message.message_data = read_Calibration(buffer + 2);
       return true;
     }

@@ -471,7 +471,13 @@ static inline void finish_calibration_series(){
       }
       const float inductance = calibration.sum_inductance / static_cast<float>(calibration.resistance_count);
       calibration.inductance = clip_to(minimum_inductance, maximum_inductance, inductance);
+
+      if ((calibration.inductance > 0.0f) and (calibration.base_resistance > 0.0f)) {
+        calibration.expected_ki = 1.0f - std::exp(-calibration.base_resistance * seconds_per_pwm / calibration.inductance);
+        calibration.base_resistance_inverse = 1.0f / calibration.base_resistance;
+      }
     }
+
     if (calibration_instance.stable and calibration_instance.inductance_excited) {
       calibration.saliency_count += 1;
       calibration.sum_inductance_saliency += calibration_instance.inductance_saliency;
