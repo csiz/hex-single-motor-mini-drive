@@ -421,13 +421,17 @@ definitions:
         type: int32
         doc: Offset reduction for phases that receive negative current.
 
-      instance_count:
+      resistance_count:
         type: uint32
-        doc: Number of calibration instances that contributed to the current calibration values, 0 when loaded from memory.
+        doc: Number of calibration instances that contributed to the current resistance values, 0 when loaded from memory.
       
       sum_resistance:
         type: float32
         doc: Sum of resistances from all instances.
+
+      sum_inductance:
+        type: float32
+        doc: Sum of inductances from all instances.
       
       sum_speed:
         type: float32
@@ -445,7 +449,21 @@ definitions:
         type: float32
         doc: Sum of squared speeds.
 
-      
+      saliency_count:
+        type: uint32
+        doc: Number of inductance instances.
+
+      sum_inductance_saliency:
+        type: float32
+        doc: Sum of saliency from all instances.
+
+      hysteresis_count:
+        type: uint32
+        doc: Number of hysteresis instances.
+
+      sum_hysteresis_factor:
+        type: float32
+        doc: Sum of hysteresis from all instances.
 
   DriveState:
     doc: |

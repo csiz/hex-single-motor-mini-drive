@@ -125,12 +125,17 @@ static inline void start_calibration_series() {
 
 static inline void control_mode_calibrate_chirp(hex_mini_drive::Calibration const& active_calibration){
   // Reset the instance count and tracking sums.
-  calibration.instance_count = 0;
+  calibration.resistance_count = 0;
   calibration.sum_resistance = 0;
+  calibration.sum_inductance = 0;
   calibration.sum_speed = 0;
   calibration.sum_resistance_speed = 0;
   calibration.sum_square_resistance = 0;
   calibration.sum_square_speed = 0;
+  calibration.saliency_count = 0;
+  calibration.sum_inductance_saliency = 0;
+  calibration.hysteresis_count = 0;
+  calibration.sum_hysteresis_factor = 0;
   
   calibration_instance = init_calibration_instance(
     calibration_parameters.target_pwm_base, 
@@ -447,20 +452,35 @@ static inline void finish_calibration_series(){
     if (calibration_instance.stable and calibration_instance.resistance_excited) {
       const float abs_speed_radians_per_second = faster_abs(calibration_instance.target_speed * speed_units_to_radians_per_second);
 
-      calibration.instance_count += 1;
+      calibration.resistance_count += 1;
       calibration.sum_resistance += calibration_instance.ac_resistance;
+      calibration.sum_inductance += calibration_instance.inductance;
       calibration.sum_speed += abs_speed_radians_per_second;
       calibration.sum_resistance_speed += calibration_instance.ac_resistance * abs_speed_radians_per_second;
       calibration.sum_square_resistance += square(calibration_instance.ac_resistance);
       calibration.sum_square_speed += square(abs_speed_radians_per_second);
 
-      const float slope_nominator = calibration.instance_count * calibration.sum_resistance_speed - calibration.sum_resistance * calibration.sum_speed;
-      const float slope_denominator = calibration.instance_count * calibration.sum_square_speed - square(calibration.sum_speed);
+      const float slope_nominator = calibration.resistance_count * calibration.sum_resistance_speed - calibration.sum_resistance * calibration.sum_speed;
+      const float slope_denominator = calibration.resistance_count * calibration.sum_square_speed - square(calibration.sum_speed);
 
       if (slope_denominator > std::numeric_limits<float>::epsilon()) {
-        calibration.eddy_resistance_factor = slope_nominator / slope_denominator;
-        calibration.base_resistance = (calibration.sum_resistance - calibration.eddy_resistance_factor * calibration.sum_speed) / static_cast<float>(calibration.instance_count);
+        const float eddy_resistance_factor = slope_nominator / slope_denominator;
+        calibration.eddy_resistance_factor = clip_to(minimum_eddy_resistance_factor, maximum_eddy_resistance_factor, eddy_resistance_factor);
+        const float base_resistance = (calibration.sum_resistance - eddy_resistance_factor * calibration.sum_speed) / static_cast<float>(calibration.resistance_count);
+        calibration.base_resistance = clip_to(minimum_resistance, maximum_resistance, base_resistance);
       }
+      const float inductance = calibration.sum_inductance / static_cast<float>(calibration.resistance_count);
+      calibration.inductance = clip_to(minimum_inductance, maximum_inductance, inductance);
+    }
+    if (calibration_instance.stable and calibration_instance.inductance_excited) {
+      calibration.saliency_count += 1;
+      calibration.sum_inductance_saliency += calibration_instance.inductance_saliency;
+      calibration.inductance_saliency = calibration.sum_inductance_saliency / static_cast<float>(calibration.saliency_count);
+    }
+    if (calibration_instance.stable and calibration_instance.hysteresis_excited) {
+      calibration.hysteresis_count += 1;
+      calibration.sum_hysteresis_factor += calibration_instance.hysteresis_factor;
+      calibration.hysteresis_factor = calibration.sum_hysteresis_factor / static_cast<float>(calibration.hysteresis_count);
     }
 
     // Multiply speed so we go through a whole octave scale.

@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.303.0";
+constexpr char const* VERSION_STRING = "0.304.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -531,10 +531,12 @@ struct Calibration {
   uint32_t baseline_pwm_offset;
   // Offset reduction for phases that receive negative current.
   int32_t negative_pwm_offset;
-  // Number of calibration instances that contributed to the current calibration values, 0 when loaded from memory.
-  uint32_t instance_count;
+  // Number of calibration instances that contributed to the current resistance values, 0 when loaded from memory.
+  uint32_t resistance_count;
   // Sum of resistances from all instances.
   float sum_resistance;
+  // Sum of inductances from all instances.
+  float sum_inductance;
   // Sum of speeds from all instances.
   float sum_speed;
   // Sum of resistance*speed from all instances.
@@ -543,6 +545,14 @@ struct Calibration {
   float sum_square_resistance;
   // Sum of squared speeds.
   float sum_square_speed;
+  // Number of inductance instances.
+  uint32_t saliency_count;
+  // Sum of saliency from all instances.
+  float sum_inductance_saliency;
+  // Number of hysteresis instances.
+  uint32_t hysteresis_count;
+  // Sum of hysteresis from all instances.
+  float sum_hysteresis_factor;
 };
 
 static inline void write_Calibration(uint8_t * buffer, Calibration const& value) {
@@ -569,9 +579,11 @@ static inline void write_Calibration(uint8_t * buffer, Calibration const& value)
   offset += 4;
   write_int32(buffer + offset, value.negative_pwm_offset);;
   offset += 4;
-  write_uint32(buffer + offset, value.instance_count);;
+  write_uint32(buffer + offset, value.resistance_count);;
   offset += 4;
   write_float32(buffer + offset, value.sum_resistance);;
+  offset += 4;
+  write_float32(buffer + offset, value.sum_inductance);;
   offset += 4;
   write_float32(buffer + offset, value.sum_speed);;
   offset += 4;
@@ -580,6 +592,14 @@ static inline void write_Calibration(uint8_t * buffer, Calibration const& value)
   write_float32(buffer + offset, value.sum_square_resistance);;
   offset += 4;
   write_float32(buffer + offset, value.sum_square_speed);;
+  offset += 4;
+  write_uint32(buffer + offset, value.saliency_count);;
+  offset += 4;
+  write_float32(buffer + offset, value.sum_inductance_saliency);;
+  offset += 4;
+  write_uint32(buffer + offset, value.hysteresis_count);;
+  offset += 4;
+  write_float32(buffer + offset, value.sum_hysteresis_factor);;
   offset += 4;
 }
 static inline Calibration read_Calibration(uint8_t const* buffer) {
@@ -609,9 +629,11 @@ static inline Calibration read_Calibration(uint8_t const* buffer) {
   offset += 4;
   result.negative_pwm_offset = read_int32(buffer + offset);
   offset += 4;
-  result.instance_count = read_uint32(buffer + offset);
+  result.resistance_count = read_uint32(buffer + offset);
   offset += 4;
   result.sum_resistance = read_float32(buffer + offset);
+  offset += 4;
+  result.sum_inductance = read_float32(buffer + offset);
   offset += 4;
   result.sum_speed = read_float32(buffer + offset);
   offset += 4;
@@ -620,6 +642,14 @@ static inline Calibration read_Calibration(uint8_t const* buffer) {
   result.sum_square_resistance = read_float32(buffer + offset);
   offset += 4;
   result.sum_square_speed = read_float32(buffer + offset);
+  offset += 4;
+  result.saliency_count = read_uint32(buffer + offset);
+  offset += 4;
+  result.sum_inductance_saliency = read_float32(buffer + offset);
+  offset += 4;
+  result.hysteresis_count = read_uint32(buffer + offset);
+  offset += 4;
+  result.sum_hysteresis_factor = read_float32(buffer + offset);
   offset += 4;
   return result;
 }
@@ -1402,9 +1432,9 @@ constexpr size_t message_size(MessageCode code) {
     case MessageCode::SET_DRIVE_STATE: return 22;
     case MessageCode::SET_STATE_DRIVE_6_SECTOR: return 22;
     case MessageCode::SET_STATE_SEEK_ANGLE: return 22;
-    case MessageCode::CALIBRATION: return 70;
+    case MessageCode::CALIBRATION: return 90;
     case MessageCode::GET_CALIBRATION: return 2;
-    case MessageCode::SET_CALIBRATION: return 70;
+    case MessageCode::SET_CALIBRATION: return 90;
     case MessageCode::RESET_CALIBRATION: return 2;
     case MessageCode::CALIBRATION_INSTANCE: return 86;
     case MessageCode::CALIBRATION_PARAMETERS: return 126;
@@ -1498,9 +1528,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::CALIBRATION: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::CALIBRATION));
-      if (max_size < 2 + 68) return 0;
+      if (max_size < 2 + 88) return 0;
       write_Calibration(buffer + 2, std::get<Calibration>(message.message_data));
-      return 70;
+      return 90;
     }
     case MessageCode::GET_CALIBRATION: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::GET_CALIBRATION));
@@ -1508,9 +1538,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::SET_CALIBRATION: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::SET_CALIBRATION));
-      if (max_size < 2 + 68) return 0;
+      if (max_size < 2 + 88) return 0;
       write_Calibration(buffer + 2, std::get<Calibration>(message.message_data));
-      return 70;
+      return 90;
     }
     case MessageCode::RESET_CALIBRATION: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::RESET_CALIBRATION));
@@ -1662,7 +1692,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::CALIBRATION: {
-      if (size != 2 + 68) return false;
+      if (size != 2 + 88) return false;
       message.message_data = read_Calibration(buffer + 2);
       return true;
     }
@@ -1672,7 +1702,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::SET_CALIBRATION: {
-      if (size != 2 + 68) return false;
+      if (size != 2 + 88) return false;
       message.message_data = read_Calibration(buffer + 2);
       return true;
     }

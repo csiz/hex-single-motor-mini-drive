@@ -381,7 +381,11 @@ const hex_mini_drive::DriveState freewheel_drive_state = {
 // ----------------------------------
 
 constexpr float minimum_resistance = 0.005f; // This is lower than the sense resistors, something definitely wrong if we reach here.
+constexpr float maximum_resistance = 100.0f; // Maximum resistance we could ever work with.
+constexpr float minimum_eddy_resistance_factor = 0.f;
+constexpr float maximum_eddy_resistance_factor = 0.01f;
 constexpr float minimum_inductance = 0.000'001f;
+constexpr float maximum_inductance = 0.01f;
 
 // Default to a the planetary 3 phase motor.
 const hex_mini_drive::Calibration default_calibration = {
