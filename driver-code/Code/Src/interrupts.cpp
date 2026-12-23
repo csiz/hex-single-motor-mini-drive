@@ -349,7 +349,7 @@ void ADC1_2_IRQHandler(void){
     // The variance will be the square of the angle error, it should fluctuate wildly at standstill when the emf vector is near 0.
     readout.emf_angle_variance = ewma(
         readout.emf_angle_variance,
-        square(emf_detected ? emf_angle_error : quarter_circle),
+        square(emf_angle_error),
         calibration_parameters.emf_ki
     );
     
@@ -369,7 +369,7 @@ void ADC1_2_IRQHandler(void){
     );
 
     // Declare that we have an EMF fix if our speed is greater than the measurment error.
-    const bool emf_fix = square(readout.emf_speed) > readout.emf_angle_variance;
+    const bool emf_fix = emf_detected and (square(readout.emf_speed) > readout.emf_angle_variance);
     
 
     // Second disambiguation

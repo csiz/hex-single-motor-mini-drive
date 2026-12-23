@@ -1598,8 +1598,8 @@ const calibration_parameters_input = Object.fromEntries(
       description: "Integral gain for hysteresis loss."
     }],
     ["emf_ki", {
-      label: "Eddy Resistance KI",
-      description: "Integral gain for eddy resistance."
+      label: "EMF KI",
+      description: "Integral gain for EMF estimation."
     }],
     ["emf_speed_ki", {
       label: "EMF Speed KI",
