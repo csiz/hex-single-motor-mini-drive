@@ -117,8 +117,10 @@ export function parse_readout(bare_readout, previous_readout) {
   const fast_voltage = fast_pwm / PWM_BASE * vcc_voltage;
   const static_voltage = static_pwm / PWM_BASE * vcc_voltage;
 
-  const x_drive_voltage = fast_voltage * Math.cos(fast_angle) + static_voltage * Math.cos(static_angle);
-  const y_drive_voltage = fast_voltage * Math.sin(fast_angle) + static_voltage * Math.sin(static_angle);
+  const last_fast_angle = normalize_radians(fast_angle - rotations_per_second_to_radians_per_cycle(fast_speed));
+
+  const x_drive_voltage = fast_voltage * Math.cos(last_fast_angle) + static_voltage * Math.cos(static_angle);
+  const y_drive_voltage = fast_voltage * Math.sin(last_fast_angle) + static_voltage * Math.sin(static_angle);
 
   const drive_voltage_magnitude = Math.sqrt(square(x_drive_voltage) + square(y_drive_voltage));
   const drive_voltage_angle = Math.atan2(y_drive_voltage, x_drive_voltage);
@@ -153,15 +155,15 @@ export function parse_readout(bare_readout, previous_readout) {
   const emf_x_current = emf_current_magnitude * Math.cos(emf_current_angle);
   const emf_y_current = emf_current_magnitude * Math.sin(emf_current_angle);
 
-  const absolute_fast_angle = normalize_radians(fast_current_angle + fast_angle);
+  const absolute_fast_angle = normalize_radians(fast_current_angle + last_fast_angle);
   const fast_x_current = fast_current_magnitude * Math.cos(absolute_fast_angle);
   const fast_y_current = fast_current_magnitude * Math.sin(absolute_fast_angle);
 
-  const absolute_n1fast_angle = normalize_radians(n1fast_current_angle - fast_angle);
+  const absolute_n1fast_angle = normalize_radians(n1fast_current_angle - last_fast_angle);
   const n1fast_x_current = n1fast_current_magnitude * Math.cos(absolute_n1fast_angle);
   const n1fast_y_current = n1fast_current_magnitude * Math.sin(absolute_n1fast_angle);
 
-  const absolute_p2fast_angle = normalize_radians(p2fast_current_angle + 2 * fast_angle);
+  const absolute_p2fast_angle = normalize_radians(p2fast_current_angle + 2 * last_fast_angle);
   const p2fast_x_current = p2fast_current_magnitude * Math.cos(absolute_p2fast_angle);
   const p2fast_y_current = p2fast_current_magnitude * Math.sin(absolute_p2fast_angle);
 
@@ -183,9 +185,9 @@ export function parse_readout(bare_readout, previous_readout) {
     emf_y_current
   );
 
-  const rotate_fast = rotator(-fast_angle);
-  const rotate_n1fast = rotator(fast_angle);
-  const rotate_p2fast = rotator(-2 * fast_angle);
+  const rotate_fast = rotator(-last_fast_angle);
+  const rotate_n1fast = rotator(last_fast_angle);
+  const rotate_p2fast = rotator(-2 * last_fast_angle);
   const rotate_emf = rotator(-emf_current_angle);
 
   const [fast_expected_d_current, fast_expected_q_current] = rotate_fast(
