@@ -213,18 +213,21 @@ void ADC1_2_IRQHandler(void){
     // Eh, saliency barely tracks speed well, but it does help a little.
     const int32_t predicted_saliency_angle = readout.n1fast_current_angle + static_cast<int32_t>(readout.saliency_speed);
 
-    const int32_t absolute_fast_angle = readout.fast_current_angle + readout.fast_angle;
-    const int32_t absolute_n1fast_angle = predicted_saliency_angle - readout.fast_angle;
-    const int32_t absolute_p2fast_angle = readout.p2fast_current_angle + 2 * readout.fast_angle;
+    
+    const float sin_fast = get_sin(readout.fast_angle);
+    const float cos_fast = get_cos(readout.fast_angle);
     
     const float sin_static = get_sin(readout.static_angle);
     const float cos_static = get_cos(readout.static_angle);
+
     const float sin_emf = get_sin(predicted_emf_current_angle);
     const float cos_emf = get_cos(predicted_emf_current_angle);
-    const float fast_sin = get_sin(absolute_fast_angle);
-    const float fast_cos = get_cos(absolute_fast_angle);
+
+    const int32_t absolute_n1fast_angle = predicted_saliency_angle - readout.fast_angle;
     const float n1fast_sin = get_sin(absolute_n1fast_angle);
     const float n1fast_cos = get_cos(absolute_n1fast_angle);
+
+    const int32_t absolute_p2fast_angle = readout.p2fast_current_angle + 2 * readout.fast_angle;
     const float p2fast_sin = get_sin(absolute_p2fast_angle);
     const float p2fast_cos = get_cos(absolute_p2fast_angle);
 
@@ -242,6 +245,24 @@ void ADC1_2_IRQHandler(void){
         calibration.expected_ki
     );
 
+    const float fast_voltage = readout.fast_pwm * pwm_to_voltage;
+    const float fast_speed_radians_per_second = readout.fast_speed * speed_units_to_radians_per_second;
+    const float inductance_impedance = calibration.inductance * fast_speed_radians_per_second;
+    const float resistance = calibration.base_resistance + calibration.eddy_resistance_factor * std::fabs(fast_speed_radians_per_second);
+    const float impedance_square = square(inductance_impedance) + square(resistance);
+    const float fast_scaling = fast_voltage / impedance_square;
+    
+    readout.expected_fast_d_current = ewma(
+        readout.expected_fast_d_current,
+        resistance * fast_scaling,
+        calibration.expected_ki
+    );
+    readout.expected_fast_q_current = ewma(
+        readout.expected_fast_q_current,
+        -inductance_impedance * fast_scaling,
+        calibration.expected_ki
+    );
+
     auto const [static_x_current, static_y_current] = rotate(
         readout.expected_static_d_current,
         readout.expected_static_q_current,
@@ -249,8 +270,12 @@ void ADC1_2_IRQHandler(void){
         sin_static
     );
 
-    const float fast_x_current = fast_cos * readout.fast_current_magnitude;
-    const float fast_y_current = fast_sin * readout.fast_current_magnitude;
+    auto const [fast_x_current, fast_y_current] = rotate(
+        readout.expected_fast_d_current + readout.correction_fast_d_current,
+        readout.expected_fast_q_current + readout.correction_fast_q_current,
+        cos_fast,
+        sin_fast
+    );
 
     const float n1fast_x_current = n1fast_cos * readout.n1fast_current_magnitude;
     const float n1fast_y_current = n1fast_sin * readout.n1fast_current_magnitude;
@@ -361,18 +386,22 @@ void ADC1_2_IRQHandler(void){
     // Now track the current respone to our probing voltage. Or the motor reaction from the frame
     // of the driving voltage when we're driving the motor fast enough to have an emf fix.
 
-    
-    // Note that we must freeze the fast current tracking when emf is messing up our readings.
-    std::tie(readout.fast_current_magnitude, readout.fast_current_angle) = vector_gradient_descent(
-        readout.fast_current_magnitude,
-        readout.fast_current_angle,
+    const auto [fast_d_residual, fast_q_residual] = counter_rotate(
         x_residual,
         y_residual,
-        fast_cos,
-        fast_sin,
-        angle_scaling,
-        calibration_parameters.ac_resistance_ki,
-        fast_is_active
+        cos_fast,
+        sin_fast
+    );
+    // Note that we must freeze the fast current tracking when emf is messing up our readings.
+    readout.correction_fast_d_current = ewma(
+        readout.correction_fast_d_current,
+        fast_is_active * (readout.correction_fast_d_current + fast_d_residual),
+        calibration_parameters.ac_resistance_ki
+    );
+    readout.correction_fast_q_current = ewma(
+        readout.correction_fast_q_current,
+        fast_is_active * (readout.correction_fast_q_current + fast_q_residual),
+        calibration_parameters.ac_resistance_ki
     );
 
     std::tie(readout.n1fast_current_magnitude, readout.n1fast_current_angle) = vector_gradient_descent(

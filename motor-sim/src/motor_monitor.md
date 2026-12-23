@@ -1207,6 +1207,8 @@ const plot_rotating_with_fast_angle = plot_lines({
     {y: "fast_q_current", label: "Instant Q Current", color: colors_categories[5]},
     {y: "fast_expected_d_current", label: "Expected D Current", color: d3.color(colors_categories[4]).darker(1)},
     {y: "fast_expected_q_current", label: "Expected Q Current", color: d3.color(colors_categories[5]).darker(1)},
+    {y: "expected_fast_d_current", label: "Calc D Current", color: d3.color(colors_categories[4]).darker(2)},
+    {y: "expected_fast_q_current", label: "Calc Q Current", color: d3.color(colors_categories[5]).darker(2)},
   ],
   curve,
 });

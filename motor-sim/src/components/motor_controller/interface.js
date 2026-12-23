@@ -90,8 +90,8 @@ export function parse_readout(bare_readout, previous_readout) {
   const emf_angle_stdev = angle_units_to_radians(Math.sqrt(bare_readout.emf_angle_variance));
   const emf_speed_stdev = speed_units_to_rotations_per_second(Math.sqrt(bare_readout.emf_angle_variance));
 
-  const fast_current_magnitude = bare_readout.fast_current_magnitude;
-  const fast_current_angle = angle_units_to_radians(bare_readout.fast_current_angle);
+  const correction_fast_d_current = bare_readout.correction_fast_d_current;
+  const correction_fast_q_current = bare_readout.correction_fast_q_current;
 
   const n1fast_current_magnitude = bare_readout.n1fast_current_magnitude;
   const n1fast_current_angle = angle_units_to_radians(bare_readout.n1fast_current_angle);
@@ -118,6 +118,12 @@ export function parse_readout(bare_readout, previous_readout) {
   const static_voltage = static_pwm / PWM_BASE * vcc_voltage;
 
   const last_fast_angle = normalize_radians(fast_angle - rotations_per_second_to_radians_per_cycle(fast_speed));
+
+  const fast_d_current = expected_fast_d_current + correction_fast_d_current;
+  const fast_q_current = expected_fast_q_current + correction_fast_q_current;
+
+  const fast_current_magnitude = Math.sqrt(square(fast_d_current) + square(fast_q_current));
+  const fast_current_angle = Math.atan2(fast_q_current, fast_d_current);
 
   const x_drive_voltage = fast_voltage * Math.cos(last_fast_angle) + static_voltage * Math.cos(static_angle);
   const y_drive_voltage = fast_voltage * Math.sin(last_fast_angle) + static_voltage * Math.sin(static_angle);
@@ -192,8 +198,6 @@ export function parse_readout(bare_readout, previous_readout) {
 
   const [fast_expected_d_current, fast_expected_q_current] = rotate_fast(
     x_residual + fast_x_current, y_residual + fast_y_current);
-  const [fast_d_current, fast_q_current] = rotate_fast(
-    fast_x_current, fast_y_current);
   const [n1fast_expected_d_current, n1fast_expected_q_current] = rotate_n1fast(
     x_residual + n1fast_x_current, y_residual + n1fast_y_current);
   const [n1fast_d_current, n1fast_q_current] = rotate_n1fast(
@@ -281,6 +285,8 @@ export function parse_readout(bare_readout, previous_readout) {
 
     fast_d_current, fast_q_current,
     fast_expected_d_current, fast_expected_q_current,
+    expected_fast_d_current,
+    expected_fast_q_current,
     
     n1fast_d_current, n1fast_q_current,
     n1fast_expected_d_current, n1fast_expected_q_current,

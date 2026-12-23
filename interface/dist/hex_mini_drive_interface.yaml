@@ -280,12 +280,13 @@ definitions:
         type: float32
         doc: Variance of the EMF angle; used to determine if the EMF angle is too noisy to update.
 
-      fast_current_magnitude:
+      correction_fast_d_current:
         type: float32
-        doc: Magnitude of the fast current vector.
-      fast_current_angle:
-        type: int32
-        doc: Angle of the fast current vector.
+        doc: D component of the fast tracking current vector.
+      correction_fast_q_current:
+        type: float32
+        doc: Q component of the fast tracking current vector.
+
       n1fast_current_magnitude:
         type: float32
         doc: |
@@ -301,6 +302,7 @@ definitions:
       saliency_speed:
         type: int32
         doc: Speed of the saliency effect.
+        
       p2fast_current_magnitude:
         type: float32
         doc: |
