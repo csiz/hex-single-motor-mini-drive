@@ -242,8 +242,12 @@ void ADC1_2_IRQHandler(void){
         calibration.expected_ki
     );
 
-    const float static_x_current = cos_static * readout.expected_static_d_current - sin_static * readout.expected_static_q_current;
-    const float static_y_current = sin_static * readout.expected_static_d_current + cos_static * readout.expected_static_q_current;
+    auto const [static_x_current, static_y_current] = rotate(
+        readout.expected_static_d_current,
+        readout.expected_static_q_current,
+        cos_static,
+        sin_static
+    );
 
     const float fast_x_current = fast_cos * readout.fast_current_magnitude;
     const float fast_y_current = fast_sin * readout.fast_current_magnitude;
@@ -468,12 +472,14 @@ void ADC1_2_IRQHandler(void){
         auto const& drive_state = drive_state_queue.peek();
 
         int32_t static_angle_delta = drive_state.static_angle - readout.static_angle;
-        const float sin_delta = get_sin(static_angle_delta);
-        const float cos_delta = get_cos(static_angle_delta);
 
         // Rotate the current expected static current to the new angle.
-        readout.expected_static_d_current = cos_delta * readout.expected_static_d_current - sin_delta * readout.expected_static_q_current;
-        readout.expected_static_q_current = sin_delta * readout.expected_static_d_current + cos_delta * readout.expected_static_q_current;
+        std::tie(readout.expected_static_d_current, readout.expected_static_q_current) = counter_rotate(
+            readout.expected_static_d_current,
+            readout.expected_static_q_current,
+            get_cos(static_angle_delta),
+            get_sin(static_angle_delta)
+        );
 
         readout.duration_remaining = drive_state.duration;
         readout.motor_flags = drive_state.motor_flags;
