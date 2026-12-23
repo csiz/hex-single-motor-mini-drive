@@ -6,6 +6,7 @@
 #include <bit>
 
 #include "math_utils.hpp"
+#include "dq0_transform.hpp"
 
 #include "hex_mini_drive_interface.hpp"
 
@@ -73,6 +74,8 @@ constexpr float max_drive_current_inverse = 1.f / max_drive_current;
 
 // Inverse of the PWM base so we can convert to floating point values without doing a division.
 constexpr float pwm_base_inverse = 1.0f / static_cast<float>(hex_mini_drive::PWM_BASE);
+
+constexpr float pwm_to_voltage_scaling = pwm_base_inverse * sin_120;
 
 // We need to compute and average of the PWM outputs, so this is useful.
 constexpr float half_pwm_base_inverse = 0.5f * pwm_base_inverse;

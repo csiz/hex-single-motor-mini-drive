@@ -217,6 +217,8 @@ void ADC1_2_IRQHandler(void){
     const int32_t absolute_n1fast_angle = predicted_saliency_angle - readout.fast_angle;
     const int32_t absolute_p2fast_angle = readout.p2fast_current_angle + 2 * readout.fast_angle;
     
+    const float sin_static = get_sin(readout.static_angle);
+    const float cos_static = get_cos(readout.static_angle);
     const float sin_emf = get_sin(predicted_emf_current_angle);
     const float cos_emf = get_cos(predicted_emf_current_angle);
     const float fast_sin = get_sin(absolute_fast_angle);
@@ -225,6 +227,23 @@ void ADC1_2_IRQHandler(void){
     const float n1fast_cos = get_cos(absolute_n1fast_angle);
     const float p2fast_sin = get_sin(absolute_p2fast_angle);
     const float p2fast_cos = get_cos(absolute_p2fast_angle);
+
+    
+    const float pwm_to_voltage = readout.vcc_voltage * pwm_to_voltage_scaling;
+
+    readout.expected_static_d_current = ewma(
+        readout.expected_static_d_current,
+        readout.static_pwm * pwm_to_voltage * calibration.base_resistance_inverse,
+        calibration.expected_ki
+    );
+    readout.expected_static_q_current = ewma(
+        readout.expected_static_q_current,
+        0.f,
+        calibration.expected_ki
+    );
+
+    const float static_x_current = cos_static * readout.expected_static_d_current - sin_static * readout.expected_static_q_current;
+    const float static_y_current = sin_static * readout.expected_static_d_current + cos_static * readout.expected_static_q_current;
 
     const float fast_x_current = fast_cos * readout.fast_current_magnitude;
     const float fast_y_current = fast_sin * readout.fast_current_magnitude;
@@ -240,6 +259,7 @@ void ADC1_2_IRQHandler(void){
 
     const float x_residual = (
         readout.x_current -
+        static_x_current -
         fast_x_current -
         n1fast_x_current -
         p2fast_x_current -
@@ -247,6 +267,7 @@ void ADC1_2_IRQHandler(void){
     );
     const float y_residual = (
         readout.y_current -
+        static_y_current -
         fast_y_current -
         n1fast_y_current -
         p2fast_y_current -
@@ -445,6 +466,14 @@ void ADC1_2_IRQHandler(void){
     // Check if there is a command from the main loop.
     if (drive_state_queue.read_available()) {
         auto const& drive_state = drive_state_queue.peek();
+
+        int32_t static_angle_delta = drive_state.static_angle - readout.static_angle;
+        const float sin_delta = get_sin(static_angle_delta);
+        const float cos_delta = get_cos(static_angle_delta);
+
+        // Rotate the current expected static current to the new angle.
+        readout.expected_static_d_current = cos_delta * readout.expected_static_d_current - sin_delta * readout.expected_static_q_current;
+        readout.expected_static_q_current = sin_delta * readout.expected_static_d_current + cos_delta * readout.expected_static_q_current;
 
         readout.duration_remaining = drive_state.duration;
         readout.motor_flags = drive_state.motor_flags;

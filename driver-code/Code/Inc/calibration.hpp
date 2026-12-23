@@ -100,7 +100,7 @@ static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout
   // --------------------
   calibration_instance.count += 1;
 
-  const float pwm_to_voltage = readout.vcc_voltage * pwm_base_inverse * sin_120;
+  const float pwm_to_voltage = readout.vcc_voltage * pwm_to_voltage_scaling;
 
   calibration_instance.average_drive_voltage = ewma(
     calibration_instance.average_drive_voltage,
@@ -138,10 +138,12 @@ static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout
   // -----------------------------
 
   const float static_voltage = readout.static_pwm * pwm_to_voltage;
+  
+  const float static_current = readout.expected_static_d_current + get_cos(readout.static_angle - readout.emf_current_angle) * readout.emf_current_magnitude;
 
-  const bool static_excited = (readout.static_pwm != 0) and square(readout.emf_current_magnitude) > 4 * readout.residual_variance;
+  const bool static_excited = (readout.static_pwm != 0) and square(static_current) > 4 * readout.residual_variance;
 
-  const float dc_resistance = static_voltage / (static_excited ? readout.emf_current_magnitude : std::numeric_limits<float>::infinity());
+  const float dc_resistance = static_voltage / (static_excited ? static_current : std::numeric_limits<float>::infinity());
 
   const float fast_voltage = readout.fast_pwm * pwm_to_voltage;
 

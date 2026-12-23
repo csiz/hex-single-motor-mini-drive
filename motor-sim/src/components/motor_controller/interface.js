@@ -101,6 +101,11 @@ export function parse_readout(bare_readout, previous_readout) {
 
   const residual_stdev = Math.sqrt(bare_readout.residual_variance);
 
+  const expected_static_d_current = bare_readout.expected_static_d_current;
+  const expected_static_q_current = bare_readout.expected_static_q_current;
+  const expected_fast_d_current = bare_readout.expected_fast_d_current;
+  const expected_fast_q_current = bare_readout.expected_fast_q_current;
+
   // Additional computations
   // -----------------------
   const current_magnitude = Math.sqrt(square(x_current) + square(y_current));
@@ -142,6 +147,9 @@ export function parse_readout(bare_readout, previous_readout) {
   // Rotating frames of reference
   // ----------------------------
 
+  const static_x_current = Math.cos(static_angle) * expected_static_d_current - Math.sin(static_angle) * expected_static_q_current;
+  const static_y_current = Math.sin(static_angle) * expected_static_d_current + Math.cos(static_angle) * expected_static_q_current;
+
   const emf_x_current = emf_current_magnitude * Math.cos(emf_current_angle);
   const emf_y_current = emf_current_magnitude * Math.sin(emf_current_angle);
 
@@ -157,9 +165,9 @@ export function parse_readout(bare_readout, previous_readout) {
   const p2fast_x_current = p2fast_current_magnitude * Math.cos(absolute_p2fast_angle);
   const p2fast_y_current = p2fast_current_magnitude * Math.sin(absolute_p2fast_angle);
 
-
   const x_residual = (
     x_current -
+    static_x_current -
     fast_x_current -
     n1fast_x_current -
     p2fast_x_current -
@@ -168,6 +176,7 @@ export function parse_readout(bare_readout, previous_readout) {
 
   const y_residual = (
     y_current -
+    static_y_current -
     fast_y_current -
     n1fast_y_current -
     p2fast_y_current -
@@ -258,6 +267,7 @@ export function parse_readout(bare_readout, previous_readout) {
 
     emf_x_current, emf_y_current,
     x_residual, y_residual,
+    static_x_current, static_y_current,
 
     residual_stdev,
 

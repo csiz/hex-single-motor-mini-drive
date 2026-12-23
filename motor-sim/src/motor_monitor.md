@@ -1273,6 +1273,8 @@ const plot_static_residuals = plot_lines({
     {y: "residual_stdev", label: "Residual Stdev", color: colors_categories[6]},
     {y: "emf_x_current", label: "EMF X", color: colors_categories[7]},
     {y: "emf_y_current", label: "EMF Y", color: colors_categories[8]},
+    {y: "static_x_current", label: "Static X", color: colors_categories[9]},
+    {y: "static_y_current", label: "Static Y", color: colors_categories[10]},
     {y: "x_current", label: "X Current", color: colors_categories[11]},
     {y: "y_current", label: "Y Current", color: colors_categories[12]},
   ],
