@@ -164,8 +164,8 @@ static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout
 
   const float abs_fast_speed_radians_per_second = fast_speed_radians_per_second * fast_speed_sign;
 
-  // We are driving at too low of a speed if we're within the DC resistance observer rate.
-  const bool low_speed = (abs_fast_speed_radians_per_second*seconds_per_pwm) > calibration_parameters.dc_resistance_ki;
+  // We are driving at too low of a speed if we're within the EMF observer rate.
+  const bool low_speed = (abs_fast_speed_radians_per_second*seconds_per_pwm) > calibration_parameters.emf_ki;
 
   const float inductance_scaling = 1.f / (low_speed ? abs_fast_speed_radians_per_second : std::numeric_limits<float>::infinity());
 

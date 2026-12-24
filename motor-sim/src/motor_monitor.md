@@ -330,7 +330,7 @@ const command_fast_speed_slider = inputs_wide_range(
     0.0,
     speed_units_to_rotations_per_second(max_angular_speed)
   ], 
-  {value: 1200, step: 10, label: "Angular speed value (rotations/s)"});
+  {value: 1200, step: 1, label: "Angular speed value (rotations/s)"});
 const command_fast_speed = transformed_input_value(command_fast_speed_slider, rotations_per_second_to_speed_units);
 
 // Choose the target angle for certain commands.
@@ -1104,6 +1104,7 @@ const plot_readout_flags = plot_lines({
     {y: "emf_detected", label: "EMF detected", color: colors_categories[3]},
     {y: "emf_angle_fix", label: "EMF Angle Fix", color: colors_categories[7]},
     {y: "emf_fix", label: "EMF fix", color: colors_categories[4]},
+    {y: "emf_speed_convergence", label: "EMF Speed Convergence", color: colors_categories[5]},
     {y: "hall_u", label: "Hall U", color: colors.u},
     {y: "hall_v", label: "Hall V", color: colors.v},
     {y: "hall_w", label: "Hall W", color: colors.w},
@@ -1577,10 +1578,6 @@ const calibration_parameters_input = Object.fromEntries(
       label: "Phase Resistance KI",
       description: "Integral gain for phase resistance estimation. Helps in accurately estimating the resistance of each motor phase in star configuration."
     }],
-    ["dc_resistance_ki", {
-      label: "DC Resistance KI",
-      description: "Integral gain for DC resistance estimation."
-    }],
     ["saliency_ki", {
       label: "Inductance Saliency KI",
       description: "Integral gain for the inductance saliency observer; helps in accurately estimating the saliency in the inductance measurement."
@@ -1616,6 +1613,10 @@ const calibration_parameters_input = Object.fromEntries(
     ["emf_angle_fix_threshold", {
       label: "EMF Angle Fix Threshold",
       description: "Threshold for the EMF angle when we suspect we might have fixed onto the EMF signal."
+    }],
+    ["emf_speed_convergence_threshold", {
+      label: "EMF Speed Convergence Threshold",
+      description: "Threshold for emf speed convergence."
     }],
     ["speed_ki", {
       label: "Speed KI",

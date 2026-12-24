@@ -177,7 +177,7 @@ void ADC1_2_IRQHandler(void){
     readout.average_current = ewma(
         readout.average_current,
         current_magnitude,
-        calibration_parameters.dc_resistance_ki
+        calibration_parameters.stats_ki
     );
 
     // Rotating frame observers
@@ -345,11 +345,12 @@ void ADC1_2_IRQHandler(void){
     );
 
     const int32_t emf_angle_error = readout.emf_current_angle - predicted_emf_current_angle;
+    const float square_emf_angle_error = square(emf_angle_error);
     
     // The variance will be the square of the angle error, it should fluctuate wildly at standstill when the emf vector is near 0.
     readout.emf_angle_variance = ewma(
         readout.emf_angle_variance,
-        square(emf_angle_error),
+        square_emf_angle_error,
         calibration_parameters.emf_ki
     );
     
@@ -362,14 +363,29 @@ void ADC1_2_IRQHandler(void){
     // causes the angle to jump wildy and stabilize at about 90degree sqrt(variance).
     const bool emf_angle_fix = readout.emf_angle_variance < angle_variance_threshold;
 
+    const float old_emf_speed = readout.emf_speed;
+
     readout.emf_speed = ewma(
         readout.emf_speed,
         emf_angle_fix * (readout.emf_speed + emf_angle_error),
         calibration_parameters.emf_speed_ki
     );
 
+    const bool emf_converging = square_emf_angle_error < angle_variance_threshold;
+    const bool emf_direction_consistent = (readout.emf_speed * old_emf_speed) > 0;
+
+    // Immediately 0 out convergence if we've crossed zero speed, otherwise track
+    // as long as the instant angle error is within the variance threshold.
+    readout.emf_speed_convergence = emf_direction_consistent * ewma(
+        readout.emf_speed_convergence,
+        emf_converging ? 1.0f : 0.0f,
+        calibration_parameters.emf_speed_ki
+    );
+
+    const bool emf_speed_ok = readout.emf_speed_convergence > calibration_parameters.emf_speed_convergence_threshold;
+
     // Declare that we have an EMF fix if our speed is greater than the measurment error.
-    const bool emf_fix = emf_detected and (square(readout.emf_speed) > readout.emf_angle_variance);
+    const bool emf_fix = (square(readout.emf_speed) > readout.emf_angle_variance) and emf_detected and emf_speed_ok;
     
 
     // Second disambiguation

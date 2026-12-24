@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.309.0";
+constexpr char const* VERSION_STRING = "0.311.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -232,6 +232,8 @@ struct Readout {
   int32_t emf_current_angle;
   // Angular speed of the EMF current vector.
   int32_t emf_speed;
+  // Convergence of the EMF speed estimate (0 when the angle is uncertain and near 1 when stable).
+  float emf_speed_convergence;
   // Variance of the EMF angle; used to determine if the EMF angle is too noisy to update.
   float emf_angle_variance;
   // D component of the fast tracking current vector.
@@ -333,6 +335,8 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 4;
   write_int32(buffer + offset, value.emf_speed);;
   offset += 4;
+  write_float32(buffer + offset, value.emf_speed_convergence);;
+  offset += 4;
   write_float32(buffer + offset, value.emf_angle_variance);;
   offset += 4;
   write_float32(buffer + offset, value.correction_fast_d_current);;
@@ -422,6 +426,8 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   result.emf_current_angle = read_int32(buffer + offset);
   offset += 4;
   result.emf_speed = read_int32(buffer + offset);
+  offset += 4;
+  result.emf_speed_convergence = read_float32(buffer + offset);
   offset += 4;
   result.emf_angle_variance = read_float32(buffer + offset);
   offset += 4;
@@ -569,6 +575,8 @@ struct Calibration {
   float expected_ki;
   // Base resistance inverse.
   float base_resistance_inverse;
+  // Resistance and phase inductance characteristic angle at the probing frequency.
+  int32_t probing_frequency_RL_angle;
 };
 
 static inline void write_Calibration(uint8_t * buffer, Calibration const& value) {
@@ -620,6 +628,8 @@ static inline void write_Calibration(uint8_t * buffer, Calibration const& value)
   write_float32(buffer + offset, value.expected_ki);;
   offset += 4;
   write_float32(buffer + offset, value.base_resistance_inverse);;
+  offset += 4;
+  write_int32(buffer + offset, value.probing_frequency_RL_angle);;
   offset += 4;
 }
 static inline Calibration read_Calibration(uint8_t const* buffer) {
@@ -674,6 +684,8 @@ static inline Calibration read_Calibration(uint8_t const* buffer) {
   result.expected_ki = read_float32(buffer + offset);
   offset += 4;
   result.base_resistance_inverse = read_float32(buffer + offset);
+  offset += 4;
+  result.probing_frequency_RL_angle = read_int32(buffer + offset);
   offset += 4;
   return result;
 }
@@ -1052,8 +1064,6 @@ struct CalibrationParameters {
   float variance_ki;
   // Integral gain for the AC resistance and inductance observer.
   float ac_resistance_ki;
-  // Integral gain for the DC resistance observer.
-  float dc_resistance_ki;
   // Integral gain for the inductance saliency observer.
   float saliency_ki;
   // Integral gain for saliency speed.
@@ -1072,6 +1082,8 @@ struct CalibrationParameters {
   float emf_detected_threshold;
   // Threshold for the EMF angle when we suspect we might have fixed onto the EMF signal.
   float emf_angle_fix_threshold;
+  // Threshold for emf speed convergence.
+  float emf_speed_convergence_threshold;
   // Integral gain for speed.
   float speed_ki;
   // Motor constant integral gain.
@@ -1125,8 +1137,6 @@ static inline void write_CalibrationParameters(uint8_t * buffer, CalibrationPara
   offset += 4;
   write_float32(buffer + offset, value.ac_resistance_ki);;
   offset += 4;
-  write_float32(buffer + offset, value.dc_resistance_ki);;
-  offset += 4;
   write_float32(buffer + offset, value.saliency_ki);;
   offset += 4;
   write_float32(buffer + offset, value.saliency_speed_ki);;
@@ -1144,6 +1154,8 @@ static inline void write_CalibrationParameters(uint8_t * buffer, CalibrationPara
   write_float32(buffer + offset, value.emf_detected_threshold);;
   offset += 4;
   write_float32(buffer + offset, value.emf_angle_fix_threshold);;
+  offset += 4;
+  write_float32(buffer + offset, value.emf_speed_convergence_threshold);;
   offset += 4;
   write_float32(buffer + offset, value.speed_ki);;
   offset += 4;
@@ -1197,8 +1209,6 @@ static inline CalibrationParameters read_CalibrationParameters(uint8_t const* bu
   offset += 4;
   result.ac_resistance_ki = read_float32(buffer + offset);
   offset += 4;
-  result.dc_resistance_ki = read_float32(buffer + offset);
-  offset += 4;
   result.saliency_ki = read_float32(buffer + offset);
   offset += 4;
   result.saliency_speed_ki = read_float32(buffer + offset);
@@ -1216,6 +1226,8 @@ static inline CalibrationParameters read_CalibrationParameters(uint8_t const* bu
   result.emf_detected_threshold = read_float32(buffer + offset);
   offset += 4;
   result.emf_angle_fix_threshold = read_float32(buffer + offset);
+  offset += 4;
+  result.emf_speed_convergence_threshold = read_float32(buffer + offset);
   offset += 4;
   result.speed_ki = read_float32(buffer + offset);
   offset += 4;
@@ -1446,7 +1458,7 @@ constexpr size_t message_size(MessageCode code) {
     case MessageCode::NULL_MESSAGE_CODE: return 2;
     case MessageCode::GET_VERSION: return 2;
     case MessageCode::VERSION: return 66;
-    case MessageCode::READOUT: return 142;
+    case MessageCode::READOUT: return 146;
     case MessageCode::INFO: return 18;
     case MessageCode::STREAM_READOUTS: return 6;
     case MessageCode::GET_READOUTS_SNAPSHOT: return 6;
@@ -1456,9 +1468,9 @@ constexpr size_t message_size(MessageCode code) {
     case MessageCode::SET_DRIVE_STATE: return 22;
     case MessageCode::SET_STATE_DRIVE_6_SECTOR: return 22;
     case MessageCode::SET_STATE_SEEK_ANGLE: return 22;
-    case MessageCode::CALIBRATION: return 98;
+    case MessageCode::CALIBRATION: return 102;
     case MessageCode::GET_CALIBRATION: return 2;
-    case MessageCode::SET_CALIBRATION: return 98;
+    case MessageCode::SET_CALIBRATION: return 102;
     case MessageCode::RESET_CALIBRATION: return 2;
     case MessageCode::CALIBRATION_INSTANCE: return 86;
     case MessageCode::CALIBRATION_PARAMETERS: return 126;
@@ -1498,9 +1510,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::READOUT: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::READOUT));
-      if (max_size < 2 + 140) return 0;
+      if (max_size < 2 + 144) return 0;
       write_Readout(buffer + 2, std::get<Readout>(message.message_data));
-      return 142;
+      return 146;
     }
     case MessageCode::INFO: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::INFO));
@@ -1552,9 +1564,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::CALIBRATION: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::CALIBRATION));
-      if (max_size < 2 + 96) return 0;
+      if (max_size < 2 + 100) return 0;
       write_Calibration(buffer + 2, std::get<Calibration>(message.message_data));
-      return 98;
+      return 102;
     }
     case MessageCode::GET_CALIBRATION: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::GET_CALIBRATION));
@@ -1562,9 +1574,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::SET_CALIBRATION: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::SET_CALIBRATION));
-      if (max_size < 2 + 96) return 0;
+      if (max_size < 2 + 100) return 0;
       write_Calibration(buffer + 2, std::get<Calibration>(message.message_data));
-      return 98;
+      return 102;
     }
     case MessageCode::RESET_CALIBRATION: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::RESET_CALIBRATION));
@@ -1666,7 +1678,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::READOUT: {
-      if (size != 2 + 140) return false;
+      if (size != 2 + 144) return false;
       message.message_data = read_Readout(buffer + 2);
       return true;
     }
@@ -1716,7 +1728,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::CALIBRATION: {
-      if (size != 2 + 96) return false;
+      if (size != 2 + 100) return false;
       message.message_data = read_Calibration(buffer + 2);
       return true;
     }
@@ -1726,7 +1738,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::SET_CALIBRATION: {
-      if (size != 2 + 96) return false;
+      if (size != 2 + 100) return false;
       message.message_data = read_Calibration(buffer + 2);
       return true;
     }

@@ -276,6 +276,9 @@ definitions:
       emf_speed:
         type: int32
         doc: Angular speed of the EMF current vector.
+      emf_speed_convergence:
+        type: float32
+        doc: Convergence of the EMF speed estimate (0 when the angle is uncertain and near 1 when stable).
       emf_angle_variance:
         type: float32
         doc: Variance of the EMF angle; used to determine if the EMF angle is too noisy to update.
@@ -480,6 +483,10 @@ definitions:
       base_resistance_inverse:
         type: float32
         doc: Base resistance inverse.
+      
+      probing_frequency_RL_angle:
+        type: int32
+        doc: Resistance and phase inductance characteristic angle at the probing frequency.
 
   DriveState:
     doc: |
@@ -668,10 +675,6 @@ definitions:
         type: float32
         doc: Integral gain for the AC resistance and inductance observer.
 
-      dc_resistance_ki:
-        type: float32
-        doc: Integral gain for the DC resistance observer.
-
       saliency_ki:
         type: float32
         doc: Integral gain for the inductance saliency observer.
@@ -707,6 +710,10 @@ definitions:
       emf_angle_fix_threshold:
         type: float32
         doc: Threshold for the EMF angle when we suspect we might have fixed onto the EMF signal.
+      
+      emf_speed_convergence_threshold:
+        type: float32
+        doc: Threshold for emf speed convergence.
 
       speed_ki:
         type: float32
