@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.311.0";
+constexpr char const* VERSION_STRING = "0.315.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -576,7 +576,7 @@ struct Calibration {
   // Base resistance inverse.
   float base_resistance_inverse;
   // Resistance and phase inductance characteristic angle at the probing frequency.
-  int32_t probing_frequency_RL_angle;
+  int32_t probing_frequency_impedance_angle;
 };
 
 static inline void write_Calibration(uint8_t * buffer, Calibration const& value) {
@@ -629,7 +629,7 @@ static inline void write_Calibration(uint8_t * buffer, Calibration const& value)
   offset += 4;
   write_float32(buffer + offset, value.base_resistance_inverse);;
   offset += 4;
-  write_int32(buffer + offset, value.probing_frequency_RL_angle);;
+  write_int32(buffer + offset, value.probing_frequency_impedance_angle);;
   offset += 4;
 }
 static inline Calibration read_Calibration(uint8_t const* buffer) {
@@ -685,7 +685,7 @@ static inline Calibration read_Calibration(uint8_t const* buffer) {
   offset += 4;
   result.base_resistance_inverse = read_float32(buffer + offset);
   offset += 4;
-  result.probing_frequency_RL_angle = read_int32(buffer + offset);
+  result.probing_frequency_impedance_angle = read_int32(buffer + offset);
   offset += 4;
   return result;
 }
@@ -705,6 +705,15 @@ struct DriveState {
   float static_pwm;
   // Static angle for driving the motor.
   int32_t static_angle;
+  // Calibrated impedance precomputed for the fast_speed.
+  float inductance_impedance;
+  // Calibrated resistance precomputed for the fast_speed (including eddy current effects).
+  float resistance;
+  // Inverse total impedance squared, used to scale the current response from voltage.
+  float inverse_impedance_squared;
+  // Precomputed angle of the impedance vector. This is needed to lead the drive voltage when 
+  // spinning the motor or to compensate the saliency angle when probing with HFI.
+  int32_t impedance_angle;
 };
 
 static inline void write_DriveState(uint8_t * buffer, DriveState const& value) {
@@ -722,6 +731,14 @@ static inline void write_DriveState(uint8_t * buffer, DriveState const& value) {
   write_float32(buffer + offset, value.static_pwm);;
   offset += 4;
   write_int32(buffer + offset, value.static_angle);;
+  offset += 4;
+  write_float32(buffer + offset, value.inductance_impedance);;
+  offset += 4;
+  write_float32(buffer + offset, value.resistance);;
+  offset += 4;
+  write_float32(buffer + offset, value.inverse_impedance_squared);;
+  offset += 4;
+  write_int32(buffer + offset, value.impedance_angle);;
   offset += 4;
 }
 static inline DriveState read_DriveState(uint8_t const* buffer) {
@@ -742,6 +759,14 @@ static inline DriveState read_DriveState(uint8_t const* buffer) {
   result.static_pwm = read_float32(buffer + offset);
   offset += 4;
   result.static_angle = read_int32(buffer + offset);
+  offset += 4;
+  result.inductance_impedance = read_float32(buffer + offset);
+  offset += 4;
+  result.resistance = read_float32(buffer + offset);
+  offset += 4;
+  result.inverse_impedance_squared = read_float32(buffer + offset);
+  offset += 4;
+  result.impedance_angle = read_int32(buffer + offset);
   offset += 4;
   return result;
 }
@@ -1465,8 +1490,8 @@ constexpr size_t message_size(MessageCode code) {
     case MessageCode::GET_INFO: return 2;
     case MessageCode::SET_STATE_OFF: return 2;
     case MessageCode::SET_STATE_FREEWHEEL: return 2;
-    case MessageCode::SET_DRIVE_STATE: return 22;
-    case MessageCode::SET_STATE_DRIVE_6_SECTOR: return 22;
+    case MessageCode::SET_DRIVE_STATE: return 38;
+    case MessageCode::SET_STATE_DRIVE_6_SECTOR: return 38;
     case MessageCode::SET_STATE_SEEK_ANGLE: return 22;
     case MessageCode::CALIBRATION: return 102;
     case MessageCode::GET_CALIBRATION: return 2;
@@ -1546,15 +1571,15 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::SET_DRIVE_STATE: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::SET_DRIVE_STATE));
-      if (max_size < 2 + 20) return 0;
+      if (max_size < 2 + 36) return 0;
       write_DriveState(buffer + 2, std::get<DriveState>(message.message_data));
-      return 22;
+      return 38;
     }
     case MessageCode::SET_STATE_DRIVE_6_SECTOR: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::SET_STATE_DRIVE_6_SECTOR));
-      if (max_size < 2 + 20) return 0;
+      if (max_size < 2 + 36) return 0;
       write_DriveState(buffer + 2, std::get<DriveState>(message.message_data));
-      return 22;
+      return 38;
     }
     case MessageCode::SET_STATE_SEEK_ANGLE: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::SET_STATE_SEEK_ANGLE));
@@ -1713,12 +1738,12 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::SET_DRIVE_STATE: {
-      if (size != 2 + 20) return false;
+      if (size != 2 + 36) return false;
       message.message_data = read_DriveState(buffer + 2);
       return true;
     }
     case MessageCode::SET_STATE_DRIVE_6_SECTOR: {
-      if (size != 2 + 20) return false;
+      if (size != 2 + 36) return false;
       message.message_data = read_DriveState(buffer + 2);
       return true;
     }

@@ -11,6 +11,7 @@
 #include "constants.hpp"
 #include "sine_tables.hpp"
 #include "dq0_transform.hpp"
+#include "cordic_setup.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -18,8 +19,6 @@
 #include <limits>
 #include <memory>
 #include <stm32g4xx_hal.h>
-#include <stm32g4xx_ll_cordic.h>
-
 
 
 // Main loop stats tracking
@@ -156,20 +155,6 @@ static inline void control_mode_calibrate_static(hex_mini_drive::Calibration con
   control_mode = ControlMode::CALIBRATE;
 }
 
-// Helper functions
-// ----------------
-
-static inline void set_cordic(int32_t const x, int32_t const y){
-  LL_CORDIC_WriteData(CORDIC, std::bit_cast<uint32_t>(x));
-  LL_CORDIC_WriteData(CORDIC, std::bit_cast<uint32_t>(y));
-}
-
-static inline std::pair<int32_t, int32_t> get_cordic(){
-  return {
-    std::bit_cast<int32_t>(LL_CORDIC_ReadData(CORDIC)),
-    std::bit_cast<int32_t>(LL_CORDIC_ReadData(CORDIC))
-  };
-}
 
 // Initialization
 // --------------
@@ -177,17 +162,7 @@ static inline std::pair<int32_t, int32_t> get_cordic(){
 
 void app_init() {
 
-  // Setup the CORDIC engine to compute atan2 using 32bit parameters.
-  LL_CORDIC_Config(
-    CORDIC, 
-    LL_CORDIC_FUNCTION_PHASE,     // Calculates phase and magnitude
-    LL_CORDIC_PRECISION_6CYCLES,   // Balance of precision vs execution speed
-    LL_CORDIC_SCALE_0,            // Scale factor 0 (Input bounds: [-1, 1])
-    LL_CORDIC_NBWRITE_2,          // Expecting 2 writes: X then Y
-    LL_CORDIC_NBREAD_2,           // Yields 2 reads: Phase then Magnitude
-    LL_CORDIC_INSIZE_32BITS,       // 32-bit Q1.31 fixed-point input
-    LL_CORDIC_OUTSIZE_32BITS     // 32-bit Q1.31 fixed-point output
-  );
+  setup_cordic();
   
   io_init();
 
@@ -502,6 +477,18 @@ static inline void finish_calibration_series(){
         return control_mode_idle();
       }
     }
+    
+    const float probing_speed_radians_per_second = control_parameters.angle_probing_speed * speed_units_to_radians_per_second;
+    const float inductance_impedance = calibration.inductance * probing_speed_radians_per_second;
+    const float resistance = calibration.base_resistance + calibration.eddy_resistance_factor * std::fabs(probing_speed_radians_per_second);
+    // const float impedance_square = square(inductance_impedance) + square(resistance);
+    // const float inverse_impedance_squared = 1.0f / impedance_square;
+    
+    constexpr float resistance_cordic_scaling = 1'000'000.f;
+    set_cordic(resistance * resistance_cordic_scaling, inductance_impedance * resistance_cordic_scaling);
+    const auto [impedance_angle, impedance_magnitude] = get_cordic();
+
+    calibration.probing_frequency_impedance_angle = (2 * impedance_angle + quarter_circle) * sign(control_parameters.angle_probing_speed);
   }
 
   calibration_instance = init_calibration_instance(

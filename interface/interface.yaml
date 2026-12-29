@@ -484,7 +484,7 @@ definitions:
         type: float32
         doc: Base resistance inverse.
       
-      probing_frequency_RL_angle:
+      probing_frequency_impedance_angle:
         type: int32
         doc: Resistance and phase inductance characteristic angle at the probing frequency.
 
@@ -514,6 +514,21 @@ definitions:
       static_angle:
         type: int32
         doc: Static angle for driving the motor.
+
+      inductance_impedance:
+        type: float32
+        doc: Calibrated impedance precomputed for the fast_speed.
+      resistance:
+        type: float32
+        doc: Calibrated resistance precomputed for the fast_speed (including eddy current effects).
+      inverse_impedance_squared:
+        type: float32
+        doc: Inverse total impedance squared, used to scale the current response from voltage.
+      impedance_angle:
+        type: int32
+        doc: |
+          Precomputed angle of the impedance vector. This is needed to lead the drive voltage when 
+          spinning the motor or to compensate the saliency angle when probing with HFI.
 
 
   CalibrationInstance:

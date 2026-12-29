@@ -108,6 +108,8 @@ export function parse_readout(bare_readout, previous_readout) {
 
   // Additional computations
   // -----------------------
+
+
   const current_magnitude = Math.sqrt(square(x_current) + square(y_current));
   const current_angle = Math.atan2(y_current, x_current);
   const current_angle_offset = normalize_radians(current_angle - predicted_angle);
@@ -212,6 +214,9 @@ export function parse_readout(bare_readout, previous_readout) {
   const [emf_d_current, emf_q_current] = rotate_emf(
     emf_x_current, emf_y_current);
 
+  const saliency_angle = normalize_radians(
+    n1fast_current_angle + bare_readout.probing_frequency_impedance_angle + Math.PI / 2);
+
   // Return the complete readout
   // ---------------------------
 
@@ -306,6 +311,8 @@ export function parse_readout(bare_readout, previous_readout) {
     n1fast_current_angle,
     p2fast_current_magnitude,
     p2fast_current_angle,
+
+    saliency_angle,
   };
 }
 
@@ -361,11 +368,17 @@ export function parse_info(bare_info) {
 }
 
 export function parse_calibration(bare_calibration) {
-  return bare_calibration;
+  return {
+    ...bare_calibration,
+    probing_frequency_impedance_angle: angle_units_to_radians(bare_calibration.probing_frequency_impedance_angle),
+  };
 } 
 
 export function make_calibration(calibration){
-  return calibration;
+  return {
+    ...calibration,
+    probing_frequency_impedance_angle: radians_to_angle_units(calibration.probing_frequency_impedance_angle),
+  }
 }
 
 export function parse_calibration_instance(bare_calibration_instance){

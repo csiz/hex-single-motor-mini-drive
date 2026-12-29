@@ -917,6 +917,7 @@ const plot_electric_position = plot_lines({
   y_domain: [-Math.PI, Math.PI],
   channels: [
     {y: "angle", label: "Magnet Angle", color: colors.angle},
+    {y: (d) => normalize_radians(2 * d.angle) * 0.5, label: "Magnet axis", color: d3.color(colors.angle).brighter(1)},
     {y: "predicted_angle", label: "Predicted Angle", color: d3.color(colors.angle).darker(1)},
     {y: "saliency_angle", label: "Saliency Angle", color: colors_categories[5]},
     {y: (d) => d.saliency_angle * 0.5, label: "Half Saliency Angle", color: d3.color(colors_categories[5]).brighter(1)},

@@ -448,9 +448,9 @@ const hex_mini_drive::ControlParameters default_control_parameters = {
     .angle_zero = 0,
     .motor_direction = +1, // Option to flip the motor direction.
     .angle_probing_interval = 0.010f * pwm_cycles_per_second,
-    .angle_probing_duration = 48,
-    .angle_probing_pwm = 48.0f,
-    .angle_probing_speed = angle_base / 12,
+    .angle_probing_duration = 64,
+    .angle_probing_pwm = 16.0f,
+    .angle_probing_speed = 1200.f * angle_base / static_cast<float>(pwm_cycles_per_second),
 
     .vcc_undervoltage = 8.0f,
     .max_continuous_current = 5.0f,

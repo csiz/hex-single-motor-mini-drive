@@ -3,6 +3,8 @@
 #include "shared_data.hpp"
 #include "constants.hpp"
 #include "sine_tables.hpp"
+#include "cordic_setup.hpp"
+
 #include <cmath>
 
 // Calibration state
@@ -10,11 +12,6 @@
 
 // Current calibration result/settings.
 extern hex_mini_drive::CalibrationInstance calibration_instance;
-
-constexpr uint32_t calibration_stability_check_period = 64;
-constexpr float multiplier_minimum = 0.000'1f;
-constexpr float multiplier_maximum = 10.f;
-
 
 static inline hex_mini_drive::CalibrationInstance init_calibration_instance(
   float target_pwm,
@@ -150,6 +147,10 @@ static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout
   const float fast_d_current = readout.expected_fast_d_current + readout.correction_fast_d_current;
   const float fast_q_current = readout.expected_fast_q_current + readout.correction_fast_q_current;
 
+  constexpr float current_cordic_scaling = 1'000'000.f;
+  set_cordic(fast_d_current * current_cordic_scaling, fast_q_current * current_cordic_scaling);
+  const auto [fast_current_angle, fast_current_magnitude] = get_cordic();
+
   const float square_fast_current = square(fast_d_current) + square(fast_q_current);
 
   const bool resistance_excited = square(square_fast_current) > 4 * readout.residual_variance;
@@ -175,17 +176,16 @@ static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout
 
   const float inductance_saliency = saliency_excited * fast_voltage * readout.n1fast_current_magnitude * inductance_scaling * inverse_square_fast_current;
 
-  // TODO: we need to calculate the RL lag angle at the target_speed.
-  const int32_t saliency_angle = readout.n1fast_current_angle/*  + readout.fast_current_angle */;
+  const int32_t saliency_angle = readout.n1fast_current_angle + 2 * fast_current_angle + quarter_circle * fast_speed_sign + quarter_circle;
 
   // For hysteresis we are only interested in the angle, but let's compute it anyway.
   const bool hysteresis_excited = square(readout.p2fast_current_magnitude) > readout.residual_variance;
 
   const float hysteresis_factor = hysteresis_excited * readout.p2fast_current_magnitude * inductance_scaling * inverse_square_fast_current;
 
-  // TODO: also fix this angle, it ain't right.
-  // The last angle should be the resistance/inductance at 2x the speed, but it's close enough to use the measured one at 1x speed.
-  const int32_t hysteresis_angle = half_circle + fast_speed_sign * (readout.p2fast_current_angle + /* readout.fast_current_angle  */+ 3 * fast_speed_radians_per_second * seconds_per_pwm);
+  // TODO: Fix the hysteresis angle calculation, the one below isn't correct, but it's fairly close.
+  // TODO: The last angle should be the resistance/inductance at 2x the speed, but it's close enough to use the measured one at 1x speed.
+  const int32_t hysteresis_angle = half_circle + fast_current_angle + fast_speed_sign * (readout.p2fast_current_angle + 3 * fast_speed_radians_per_second * seconds_per_pwm);
 
   calibration_instance.resistance_excited = resistance_excited;
   calibration_instance.inductance_excited = saliency_excited;
