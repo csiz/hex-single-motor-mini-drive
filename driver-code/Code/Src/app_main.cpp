@@ -477,18 +477,6 @@ static inline void finish_calibration_series(){
         return control_mode_idle();
       }
     }
-    
-    const float probing_speed_radians_per_second = control_parameters.angle_probing_speed * speed_units_to_radians_per_second;
-    const float inductance_impedance = calibration.inductance * probing_speed_radians_per_second;
-    const float resistance = calibration.base_resistance + calibration.eddy_resistance_factor * std::fabs(probing_speed_radians_per_second);
-    // const float impedance_square = square(inductance_impedance) + square(resistance);
-    // const float inverse_impedance_squared = 1.0f / impedance_square;
-    
-    constexpr float resistance_cordic_scaling = 1'000'000.f;
-    set_cordic(resistance * resistance_cordic_scaling, inductance_impedance * resistance_cordic_scaling);
-    const auto [impedance_angle, impedance_magnitude] = get_cordic();
-
-    calibration.probing_frequency_impedance_angle = (2 * impedance_angle + quarter_circle) * sign(control_parameters.angle_probing_speed);
   }
 
   calibration_instance = init_calibration_instance(
@@ -509,8 +497,7 @@ static inline void process_readout(hex_mini_drive::Readout const& readout) {
   // Check if the readout values are valid.
   if(not (
     std::isfinite(readout.emf_current_magnitude) and
-    std::isfinite(readout.correction_fast_d_current) and
-    std::isfinite(readout.correction_fast_q_current) and
+    std::isfinite(readout.fast_current_magnitude) and
     std::isfinite(readout.n1fast_current_magnitude) and
     std::isfinite(readout.p2fast_current_magnitude)
   )) {

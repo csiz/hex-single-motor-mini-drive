@@ -144,20 +144,13 @@ static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout
 
   const float fast_voltage = readout.fast_pwm * pwm_to_voltage;
 
-  const float fast_d_current = readout.expected_fast_d_current + readout.correction_fast_d_current;
-  const float fast_q_current = readout.expected_fast_q_current + readout.correction_fast_q_current;
+  const bool resistance_excited = square(readout.fast_current_magnitude) > 4 * readout.residual_variance;
 
-  constexpr float current_cordic_scaling = 1'000'000.f;
-  set_cordic(fast_d_current * current_cordic_scaling, fast_q_current * current_cordic_scaling);
-  const auto [fast_current_angle, fast_current_magnitude] = get_cordic();
+  const float inverse_fast_current = 1.0f / (resistance_excited ? readout.fast_current_magnitude : std::numeric_limits<float>::infinity());
 
-  const float square_fast_current = square(fast_d_current) + square(fast_q_current);
+  const float inverse_square_fast_current = square(inverse_fast_current);
 
-  const bool resistance_excited = square(square_fast_current) > 4 * readout.residual_variance;
-
-  const float inverse_square_fast_current = 1.0f / (resistance_excited ? square_fast_current : std::numeric_limits<float>::infinity());
-
-  const float ac_resistance = fast_voltage * inverse_square_fast_current * fast_d_current;
+  const float ac_resistance = fast_voltage * inverse_fast_current * get_cos(readout.fast_current_angle);
 
   const float fast_speed_radians_per_second = readout.fast_speed * speed_units_to_radians_per_second;
 
@@ -170,13 +163,13 @@ static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout
 
   const float inductance_scaling = 1.f / (low_speed ? abs_fast_speed_radians_per_second : std::numeric_limits<float>::infinity());
 
-  const float inductance = -fast_voltage * inverse_square_fast_current * inductance_scaling * fast_speed_sign * fast_q_current;
+  const float inductance = -fast_voltage * inverse_fast_current * inductance_scaling * fast_speed_sign * get_sin(readout.fast_current_angle);
 
   const bool saliency_excited = square(readout.n1fast_current_magnitude) > 4 * readout.residual_variance;
 
   const float inductance_saliency = saliency_excited * fast_voltage * readout.n1fast_current_magnitude * inductance_scaling * inverse_square_fast_current;
 
-  const int32_t saliency_angle = readout.n1fast_current_angle + 2 * fast_current_angle + quarter_circle * fast_speed_sign + quarter_circle;
+  const int32_t saliency_angle = readout.n1fast_current_angle + 2 * readout.fast_current_angle + quarter_circle * fast_speed_sign + quarter_circle;
 
   // For hysteresis we are only interested in the angle, but let's compute it anyway.
   const bool hysteresis_excited = square(readout.p2fast_current_magnitude) > readout.residual_variance;
@@ -185,7 +178,7 @@ static inline bool calibrate_from_readout(hex_mini_drive::Readout const& readout
 
   // TODO: Fix the hysteresis angle calculation, the one below isn't correct, but it's fairly close.
   // TODO: The last angle should be the resistance/inductance at 2x the speed, but it's close enough to use the measured one at 1x speed.
-  const int32_t hysteresis_angle = half_circle + fast_current_angle + fast_speed_sign * (readout.p2fast_current_angle + 3 * fast_speed_radians_per_second * seconds_per_pwm);
+  const int32_t hysteresis_angle = half_circle + readout.fast_current_angle + fast_speed_sign * (readout.p2fast_current_angle + 3 * fast_speed_radians_per_second * seconds_per_pwm);
 
   calibration_instance.resistance_excited = resistance_excited;
   calibration_instance.inductance_excited = saliency_excited;

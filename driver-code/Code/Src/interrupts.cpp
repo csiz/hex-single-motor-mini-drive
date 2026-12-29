@@ -213,21 +213,23 @@ void ADC1_2_IRQHandler(void){
     // Eh, saliency barely tracks speed well, but it does help a little.
     const int32_t predicted_saliency_angle = readout.n1fast_current_angle + static_cast<int32_t>(readout.saliency_speed);
 
-    
-    const float sin_fast = get_sin(readout.fast_angle);
-    const float cos_fast = get_cos(readout.fast_angle);
+    const int32_t absolute_fast_angle = readout.fast_current_angle + readout.fast_angle;
+    const int32_t absolute_n1fast_angle = predicted_saliency_angle - readout.fast_angle;
+    const int32_t absolute_p2fast_angle = readout.p2fast_current_angle + 2 * readout.fast_angle;
     
     const float sin_static = get_sin(readout.static_angle);
     const float cos_static = get_cos(readout.static_angle);
+    // TODO: super confusing naming here, gotta clean it up in a way that makes sense.
+    const float sin_fast = get_sin(readout.fast_angle);
+    const float cos_fast = get_cos(readout.fast_angle);
 
     const float sin_emf = get_sin(predicted_emf_current_angle);
     const float cos_emf = get_cos(predicted_emf_current_angle);
-
-    const int32_t absolute_n1fast_angle = predicted_saliency_angle - readout.fast_angle;
+    
+    const float fast_sin = get_sin(absolute_fast_angle);
+    const float fast_cos = get_cos(absolute_fast_angle);
     const float n1fast_sin = get_sin(absolute_n1fast_angle);
     const float n1fast_cos = get_cos(absolute_n1fast_angle);
-
-    const int32_t absolute_p2fast_angle = readout.p2fast_current_angle + 2 * readout.fast_angle;
     const float p2fast_sin = get_sin(absolute_p2fast_angle);
     const float p2fast_cos = get_cos(absolute_p2fast_angle);
 
@@ -269,13 +271,15 @@ void ADC1_2_IRQHandler(void){
         cos_static,
         sin_static
     );
-
-    auto const [fast_x_current, fast_y_current] = rotate(
-        readout.expected_fast_d_current + readout.correction_fast_d_current,
-        readout.expected_fast_q_current + readout.correction_fast_q_current,
+    auto const [expected_fast_x_current, expected_fast_y_current] = rotate(
+        readout.expected_fast_d_current,
+        readout.expected_fast_q_current,
         cos_fast,
         sin_fast
     );
+
+    const float fast_x_current = fast_cos * readout.fast_current_magnitude;
+    const float fast_y_current = fast_sin * readout.fast_current_magnitude;
 
     const float n1fast_x_current = n1fast_cos * readout.n1fast_current_magnitude;
     const float n1fast_y_current = n1fast_sin * readout.n1fast_current_magnitude;
@@ -402,22 +406,18 @@ void ADC1_2_IRQHandler(void){
     // Now track the current respone to our probing voltage. Or the motor reaction from the frame
     // of the driving voltage when we're driving the motor fast enough to have an emf fix.
 
-    const auto [fast_d_residual, fast_q_residual] = counter_rotate(
-        x_residual,
-        y_residual,
-        cos_fast,
-        sin_fast
-    );
+    
     // Note that we must freeze the fast current tracking when emf is messing up our readings.
-    readout.correction_fast_d_current = ewma(
-        readout.correction_fast_d_current,
-        fast_is_active * (readout.correction_fast_d_current + fast_d_residual),
-        calibration_parameters.ac_resistance_ki
-    );
-    readout.correction_fast_q_current = ewma(
-        readout.correction_fast_q_current,
-        fast_is_active * (readout.correction_fast_q_current + fast_q_residual),
-        calibration_parameters.ac_resistance_ki
+    std::tie(readout.fast_current_magnitude, readout.fast_current_angle) = vector_gradient_descent(
+        readout.fast_current_magnitude,
+        readout.fast_current_angle,
+        fast_is_active ? x_residual : (expected_fast_x_current - fast_x_current),
+        fast_is_active ? y_residual : (expected_fast_y_current - fast_y_current),
+        fast_cos,
+        fast_sin,
+        angle_scaling,
+        calibration_parameters.ac_resistance_ki,
+        true
     );
 
     std::tie(readout.n1fast_current_magnitude, readout.n1fast_current_angle) = vector_gradient_descent(
@@ -466,7 +466,7 @@ void ADC1_2_IRQHandler(void){
     const int32_t emf_angle_adjustment = emf_fix * calibration_parameters.angle_from_emf_ki *
         (readout.emf_current_angle + sign(readout.emf_speed) * quarter_circle - readout.predicted_angle);
 
-    const int32_t saliency_angle = readout.n1fast_current_angle + calibration.probing_frequency_impedance_angle + quarter_circle;
+    const int32_t saliency_angle = readout.n1fast_current_angle + 2 * readout.fast_current_angle + quarter_circle * sign(readout.fast_speed);
 
     const int32_t saliency_angle_adjustment = saliency_detected * calibration_parameters.angle_from_saliency_ki * 
         (saliency_angle - 2 * readout.predicted_angle);

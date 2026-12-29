@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.315.0";
+constexpr char const* VERSION_STRING = "0.316.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -236,10 +236,10 @@ struct Readout {
   float emf_speed_convergence;
   // Variance of the EMF angle; used to determine if the EMF angle is too noisy to update.
   float emf_angle_variance;
-  // D component of the fast tracking current vector.
-  float correction_fast_d_current;
-  // Q component of the fast tracking current vector.
-  float correction_fast_q_current;
+  // Magnitude of the fast current vector.
+  float fast_current_magnitude;
+  // Angle of the fast current vector.
+  int32_t fast_current_angle;
   // Magnitude of the fast current at negative fast_speed; this is the effect of saliency
   // of the motor's magnetic path arrangement. The magnetic reluctance when a magnet is
   // aligned with the coil is lower than when the coil is aligned with the gap between magnets.
@@ -339,9 +339,9 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 4;
   write_float32(buffer + offset, value.emf_angle_variance);;
   offset += 4;
-  write_float32(buffer + offset, value.correction_fast_d_current);;
+  write_float32(buffer + offset, value.fast_current_magnitude);;
   offset += 4;
-  write_float32(buffer + offset, value.correction_fast_q_current);;
+  write_int32(buffer + offset, value.fast_current_angle);;
   offset += 4;
   write_float32(buffer + offset, value.n1fast_current_magnitude);;
   offset += 4;
@@ -431,9 +431,9 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   offset += 4;
   result.emf_angle_variance = read_float32(buffer + offset);
   offset += 4;
-  result.correction_fast_d_current = read_float32(buffer + offset);
+  result.fast_current_magnitude = read_float32(buffer + offset);
   offset += 4;
-  result.correction_fast_q_current = read_float32(buffer + offset);
+  result.fast_current_angle = read_int32(buffer + offset);
   offset += 4;
   result.n1fast_current_magnitude = read_float32(buffer + offset);
   offset += 4;
