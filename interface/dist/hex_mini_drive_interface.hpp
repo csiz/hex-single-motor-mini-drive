@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.316.0";
+constexpr char const* VERSION_STRING = "0.317.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -232,8 +232,8 @@ struct Readout {
   int32_t emf_current_angle;
   // Angular speed of the EMF current vector.
   int32_t emf_speed;
-  // Convergence of the EMF speed estimate (0 when the angle is uncertain and near 1 when stable).
-  float emf_speed_convergence;
+  // Number of pwm cycles the angle direction was wrong.
+  int32_t angle_wrong_direction;
   // Variance of the EMF angle; used to determine if the EMF angle is too noisy to update.
   float emf_angle_variance;
   // Magnitude of the fast current vector.
@@ -335,7 +335,7 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 4;
   write_int32(buffer + offset, value.emf_speed);;
   offset += 4;
-  write_float32(buffer + offset, value.emf_speed_convergence);;
+  write_int32(buffer + offset, value.angle_wrong_direction);;
   offset += 4;
   write_float32(buffer + offset, value.emf_angle_variance);;
   offset += 4;
@@ -427,7 +427,7 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   offset += 4;
   result.emf_speed = read_int32(buffer + offset);
   offset += 4;
-  result.emf_speed_convergence = read_float32(buffer + offset);
+  result.angle_wrong_direction = read_int32(buffer + offset);
   offset += 4;
   result.emf_angle_variance = read_float32(buffer + offset);
   offset += 4;
@@ -1107,8 +1107,8 @@ struct CalibrationParameters {
   float emf_detected_threshold;
   // Threshold for the EMF angle when we suspect we might have fixed onto the EMF signal.
   float emf_angle_fix_threshold;
-  // Threshold for emf speed convergence.
-  float emf_speed_convergence_threshold;
+  // Threshold for number of wrong direction counts.
+  int32_t angle_wrong_direction_threshold;
   // Integral gain for speed.
   float speed_ki;
   // Motor constant integral gain.
@@ -1180,7 +1180,7 @@ static inline void write_CalibrationParameters(uint8_t * buffer, CalibrationPara
   offset += 4;
   write_float32(buffer + offset, value.emf_angle_fix_threshold);;
   offset += 4;
-  write_float32(buffer + offset, value.emf_speed_convergence_threshold);;
+  write_int32(buffer + offset, value.angle_wrong_direction_threshold);;
   offset += 4;
   write_float32(buffer + offset, value.speed_ki);;
   offset += 4;
@@ -1252,7 +1252,7 @@ static inline CalibrationParameters read_CalibrationParameters(uint8_t const* bu
   offset += 4;
   result.emf_angle_fix_threshold = read_float32(buffer + offset);
   offset += 4;
-  result.emf_speed_convergence_threshold = read_float32(buffer + offset);
+  result.angle_wrong_direction_threshold = read_int32(buffer + offset);
   offset += 4;
   result.speed_ki = read_float32(buffer + offset);
   offset += 4;

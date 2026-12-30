@@ -152,10 +152,6 @@ void ADC1_2_IRQHandler(void){
     // rotate the frame afterwards using a 2D rotation matrix with just 4 elements.
 
 
-    // Predict the position; keeping track of fractional angles at the same resolution as
-    // the speed. By our definition the time unit is 1 per cycle; so the angle spanned by 
-    // the rotor is exactly the angular speed.
-    readout.predicted_angle = readout.angle + static_cast<int32_t>(readout.speed);
 
     // Current angle calculation
     // -------------------------
@@ -367,29 +363,14 @@ void ADC1_2_IRQHandler(void){
     // causes the angle to jump wildy and stabilize at about 90degree sqrt(variance).
     const bool emf_angle_fix = readout.emf_angle_variance < angle_variance_threshold;
 
-    const float old_emf_speed = readout.emf_speed;
-
     readout.emf_speed = ewma(
         readout.emf_speed,
         emf_angle_fix * (readout.emf_speed + emf_angle_error),
         calibration_parameters.emf_speed_ki
     );
 
-    const bool emf_converging = square_emf_angle_error < angle_variance_threshold;
-    const bool emf_direction_consistent = (readout.emf_speed * old_emf_speed) > 0;
-
-    // Immediately 0 out convergence if we've crossed zero speed, otherwise track
-    // as long as the instant angle error is within the variance threshold.
-    readout.emf_speed_convergence = emf_direction_consistent * ewma(
-        readout.emf_speed_convergence,
-        emf_converging ? 1.0f : 0.0f,
-        calibration_parameters.emf_speed_ki
-    );
-
-    const bool emf_speed_ok = readout.emf_speed_convergence > calibration_parameters.emf_speed_convergence_threshold;
-
     // Declare that we have an EMF fix if our speed is greater than the measurment error.
-    const bool emf_fix = (square(readout.emf_speed) > readout.emf_angle_variance) and emf_detected and emf_speed_ok;
+    const bool emf_fix = (square(readout.emf_speed) > readout.emf_angle_variance) and emf_detected;
     
 
     // Second disambiguation
@@ -432,11 +413,12 @@ void ADC1_2_IRQHandler(void){
         fast_is_active
     );
 
-    const bool saliency_detected = square(readout.n1fast_current_magnitude) > readout.residual_variance;
+    const bool saliency_detected = (square(readout.n1fast_current_magnitude) > readout.residual_variance) and fast_is_active;
 
     readout.saliency_speed = ewma(
         readout.saliency_speed,
-        fast_is_active * (readout.saliency_speed + (readout.n1fast_current_angle - predicted_saliency_angle)),
+        // Note, we want to update the saliency speed based on the on-axis angle change, ignore the jumps.
+        fast_is_active * (readout.saliency_speed + (2 * readout.n1fast_current_angle - 2 * predicted_saliency_angle)),
         calibration_parameters.saliency_speed_ki
     );
 
@@ -454,24 +436,39 @@ void ADC1_2_IRQHandler(void){
 
     // Angle update
     // ------------
+    
+    // Predict the position; keeping track of fractional angles at the same resolution as
+    // the speed. By our definition the time unit is 1 per cycle; so the angle spanned by 
+    // the rotor is exactly the angular speed.
+    readout.predicted_angle = readout.angle + static_cast<int32_t>(readout.speed);
+
 
     readout.emf_fix_counter = add_u8_sat(readout.emf_fix_counter, emf_fix ? +1 : -1);
     readout.saliency_detected_counter = add_u7_sat(readout.saliency_detected_counter, (saliency_detected and not emf_fix) ? +1 : -1);
 
-    // We decide ahead of time whether we favour the prediction from emf or saliency, we will use the speed from the favoured one.
-    const bool favour_emf = readout.emf_fix_counter >= readout.saliency_detected_counter;
-
+    // TODO: when we're mixing emf with driving pwm, we should apply the impedance_angle correction.
+    const int32_t emf_angle = readout.emf_current_angle + sign(readout.emf_speed) * quarter_circle;
 
     // Integrate the EMF position error only if we're detecting EMF.
-    const int32_t emf_angle_adjustment = emf_fix * calibration_parameters.angle_from_emf_ki *
-        (readout.emf_current_angle + sign(readout.emf_speed) * quarter_circle - readout.predicted_angle);
+    const int32_t emf_angle_adjustment = emf_fix * calibration_parameters.angle_from_emf_ki * (
+        2 * emf_angle - 2 * readout.predicted_angle
+    );
+    const bool wrong_direction_suspected = ((emf_angle - readout.predicted_angle) + quarter_circle) & half_circle;
+    
+    readout.angle_wrong_direction = max(0, readout.angle_wrong_direction - 1 + 2 * (emf_fix and wrong_direction_suspected));
+    const bool wrong_direction = readout.angle_wrong_direction > calibration_parameters.angle_wrong_direction_threshold;
+    readout.angle_wrong_direction *= wrong_direction;
 
     const int32_t saliency_angle = readout.n1fast_current_angle + 2 * readout.fast_current_angle + quarter_circle * sign(readout.fast_speed);
 
     const int32_t saliency_angle_adjustment = saliency_detected * calibration_parameters.angle_from_saliency_ki * 
         (saliency_angle - 2 * readout.predicted_angle);
-
-    const int32_t angle_adjustment = external_angle_adjustment + (favour_emf ? emf_angle_adjustment : saliency_angle_adjustment);
+    
+    const int32_t angle_adjustment = (
+        external_angle_adjustment + 
+        emf_angle_adjustment + 
+        saliency_angle_adjustment
+    );
     
     // Clear the external angle adjustment after applying it.
     external_angle_adjustment = 0;
@@ -480,15 +477,12 @@ void ADC1_2_IRQHandler(void){
     const int32_t old_angle = readout.angle;
 
     // Calculate the new predicted_angle based on all the angle adjustments.
-    readout.angle = readout.predicted_angle + angle_adjustment;
-
-    const int32_t speed_from_emf = emf_fix * readout.emf_speed;
-    const int32_t speed_from_saliency = saliency_detected * readout.saliency_speed / 2;
+    readout.angle = readout.predicted_angle + angle_adjustment + (wrong_direction ? half_circle : 0);
 
     // Calculate the rotor speed as a low pass of the detected emf speed., but decay to 0 on loss of EMF certainty.
     readout.speed = ewma(
         readout.speed,
-        favour_emf ? speed_from_emf : speed_from_saliency,
+        (emf_fix or saliency_detected) * (readout.speed + angle_adjustment),
         calibration_parameters.speed_ki
     );
 

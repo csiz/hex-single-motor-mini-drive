@@ -1613,9 +1613,9 @@ const calibration_parameters_input = Object.fromEntries(
       label: "EMF Angle Fix Threshold",
       description: "Threshold for the EMF angle when we suspect we might have fixed onto the EMF signal."
     }],
-    ["emf_speed_convergence_threshold", {
-      label: "EMF Speed Convergence Threshold",
-      description: "Threshold for emf speed convergence."
+    ["angle_wrong_direction_threshold", {
+      label: "Angle Wrong Direction Threshold",
+      description: "Threshold for detecting wrong angle direction."
     }],
     ["speed_ki", {
       label: "Speed KI",
