@@ -203,16 +203,21 @@ definitions:
       duration_remaining:
         type: uint16
         doc: Remaining duration of the current drive command.
+      angle_fix_counter:
+        type: uint16
+        doc: Counter for angle fixes.
       cycle_start_tick:
         type: int16
         doc: |
           PWM counter value at the start of the control update. Should occur immediately 
           after the halfway point.
+      cycle_output_tick:
+        type: int16
+        doc: PWM counter value right after we set the motor outputs, must be before the halfway point.
       cycle_end_tick:
         type: int16
         doc: |
-          PWM counter value at the end of the control update. Should occur immediately 
-          before the halfway point.
+          PWM counter value at the end of the control update. We need to minimize this!
       ref_readout:
         type: int16
         doc: |
@@ -323,19 +328,6 @@ definitions:
       residual_variance:
         type: float32
         doc: Variance of the residual, unexplained current.
-
-      emf_fix_counter:
-        type: uint8
-        doc: Counter for emf fixes.
-      emf_detected_counter:
-        type: uint8
-        doc: Counter for detected emfs.
-      saliency_detected_counter:
-        type: uint8
-        doc: Counter for saliency events.
-      direction_fix_counter:
-        type: uint8
-        doc: Counter for direction fixes.
 
       expected_static_d_current:
         type: float32
@@ -481,10 +473,7 @@ definitions:
       base_resistance_inverse:
         type: float32
         doc: Base resistance inverse.
-      
-      probing_frequency_impedance_angle:
-        type: int32
-        doc: Resistance and phase inductance characteristic angle at the probing frequency.
+        
 
   DriveState:
     doc: |
@@ -724,10 +713,6 @@ definitions:
         type: float32
         doc: Threshold for the EMF angle when we suspect we might have fixed onto the EMF signal.
       
-      angle_wrong_direction_threshold:
-        type: int32
-        doc: Threshold for number of wrong direction counts.
-
       speed_ki:
         type: float32
         doc: Integral gain for speed.
@@ -744,13 +729,15 @@ definitions:
         type: uint16
         doc: Maximum duration of a calibration instance. Calibration usually finishes early when parameters stabilize.
       
-      remember_intermediate:
-        type: uint8
-        doc: Remember intermediate calibration results.
-      
-      advance_when_stable:
-        type: uint8
-        doc: Advance calibration when parameters are stable.
+      angle_detection_increment:
+        type: uint16
+        doc: Increment for detection.
+      angle_non_detection_decrement:
+        type: uint16
+        doc: Decrement for non-detection.
+      angle_wrong_direction_threshold:
+        type: uint16
+        doc: Threshold for number of wrong direction counts.
 
       target_pwm_base:
         type: float32

@@ -110,6 +110,9 @@ constexpr float angle_base_inverse = 1.0f / angle_base;
 constexpr size_t hall_state_bit_offset = 0;
 constexpr uint8_t hall_state_bit_mask = 0b111 << hall_state_bit_offset;
 
+constexpr size_t saliency_detected_bit_offset = 3;
+constexpr uint8_t saliency_detected_bit_mask = 0b1 << saliency_detected_bit_offset;
+
 constexpr size_t current_detected_bit_offset = 4;
 constexpr uint8_t current_detected_bit_mask = 0b1 << current_detected_bit_offset;
 
@@ -121,6 +124,7 @@ constexpr uint8_t emf_detected_bit_mask = 0b1 << emf_detected_bit_offset;
 
 constexpr size_t emf_angle_fix_bit_offset = 7;
 constexpr uint8_t emf_angle_fix_bit_mask = 0b1 << emf_angle_fix_bit_offset;
+
 
 // Position constants
 // ------------------
@@ -419,13 +423,13 @@ const hex_mini_drive::CalibrationParameters default_calibration_parameters = {
     .angle_from_emf_ki = std::pow(2, -5),
     .emf_detected_threshold = 4.0f,
     .emf_angle_fix_threshold = square(quarter_circle / 3),
-    .angle_wrong_direction_threshold = 0.1f * pwm_cycles_per_second,
     .speed_ki = std::pow(2, -8),
     .motor_constant_ki = std::pow(2, -10),
     .stats_ki = std::pow(2, -4),
     .instance_duration = std::pow(2, 12), // time for hysteresis to settle to 95% of what it can reach
-    .remember_intermediate = true,
-    .advance_when_stable = true,
+    .angle_detection_increment = 64,
+    .angle_non_detection_decrement = 4,
+    .angle_wrong_direction_threshold = 0.1f * pwm_cycles_per_second,
     .target_pwm_base = 64.f,
     .target_pwm_increment = 16.f,
     .target_pwm_max = 196.f,

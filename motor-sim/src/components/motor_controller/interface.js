@@ -26,9 +26,14 @@ export function parse_readout(bare_readout, previous_readout) {
   // Get the readout number, a counter that increments with each readout & PWM cycle.
   const readout_number = bare_readout.readout_number;
   const cycle_start_tick = bare_readout.cycle_start_tick;
+  const cycle_output_tick = bare_readout.cycle_output_tick;
   const cycle_end_tick = bare_readout.cycle_end_tick;
+
+  const angle_fix_counter = bare_readout.angle_fix_counter;
+
   const {
     hall_state,
+    saliency_detected,
     current_detected,
     emf_fix,
     emf_detected,
@@ -68,7 +73,7 @@ export function parse_readout(bare_readout, previous_readout) {
   const predicted_angle = angle_units_to_radians(bare_readout.predicted_angle);
   const angle_adjustment = normalize_radians(angle - predicted_angle);
   const speed = speed_units_to_rotations_per_second(bare_readout.speed);
-
+  
   // Get the raw readout values.
 
   const zero_current = bare_readout.zero_current;
@@ -226,7 +231,9 @@ export function parse_readout(bare_readout, previous_readout) {
     time,
     dt,
     cycle_start_tick,
+    cycle_output_tick,
     cycle_end_tick,
+    angle_fix_counter,
     duration_remaining,
     motor_flags,
     // Reference readout in adc units
@@ -260,7 +267,8 @@ export function parse_readout(bare_readout, previous_readout) {
     total_power_average,
     resistive_power_average,
     battery_current,
-
+    
+    saliency_detected,
     current_detected,
     emf_detected,
     emf_angle_fix,

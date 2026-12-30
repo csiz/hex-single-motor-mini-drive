@@ -11,6 +11,10 @@ static inline uint8_t add_u8_sat(uint8_t val, int32_t delta) {
     return (uint8_t)__USAT((int32_t)val + delta, 8);
 }
 
+static inline uint16_t add_u16_sat(uint16_t val, int32_t delta) {
+    return (uint16_t)__USAT((int32_t)val + delta, 16);
+}
+
 static inline uint8_t add_u7_sat(uint8_t val, int32_t delta) {
     // Adds delta (can be positive or negative) and saturates to 7-bit unsigned (0..127)
     return (uint8_t)__USAT((int32_t)val + delta, 7);

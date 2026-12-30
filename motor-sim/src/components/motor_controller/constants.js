@@ -78,6 +78,7 @@ export function rotations_per_second_to_radians_per_cycle(speed){
 // Bit handling constants
 // ----------------------
 const hall_state_bit_offset = 0;
+const saliency_detected_bit_offset = 3;
 const current_detected_bit_offset = 4;
 const emf_fix_bit_offset = 5;
 const emf_detected_bit_offset = 6;
@@ -88,6 +89,7 @@ const hall_state_bit_mask = 0b111 << hall_state_bit_offset;
 export function parse_state_flags(state_flags){
   return {
     hall_state: (state_flags & hall_state_bit_mask) >> hall_state_bit_offset,
+    saliency_detected: (state_flags >> saliency_detected_bit_offset) & 0b1,
     current_detected: (state_flags >> current_detected_bit_offset) & 0b1,
     emf_fix: (state_flags >> emf_fix_bit_offset) & 0b1,
     emf_detected: (state_flags >> emf_detected_bit_offset) & 0b1,

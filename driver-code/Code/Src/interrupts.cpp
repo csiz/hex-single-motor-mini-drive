@@ -443,10 +443,8 @@ void ADC1_2_IRQHandler(void){
     readout.predicted_angle = readout.angle + static_cast<int32_t>(readout.speed);
 
 
-    readout.emf_fix_counter = add_u8_sat(readout.emf_fix_counter, emf_fix ? +1 : -1);
-    readout.saliency_detected_counter = add_u7_sat(readout.saliency_detected_counter, (saliency_detected and not emf_fix) ? +1 : -1);
-
-    // TODO: when we're mixing emf with driving pwm, we should apply the impedance_angle correction.
+    // TODO: when we're mixing emf with driving pwm, we should apply the impedance_angle correction from the current
+    // impedance timing in the calibration (we get it via readout.fast_current_angle).
     const int32_t emf_angle = readout.emf_current_angle + sign(readout.emf_speed) * quarter_circle;
 
     // Integrate the EMF position error only if we're detecting EMF.
@@ -479,10 +477,12 @@ void ADC1_2_IRQHandler(void){
     // Calculate the new predicted_angle based on all the angle adjustments.
     readout.angle = readout.predicted_angle + angle_adjustment + (wrong_direction ? half_circle : 0);
 
+    const bool any_angle_fix = emf_fix or saliency_detected;
+
     // Calculate the rotor speed as a low pass of the detected emf speed., but decay to 0 on loss of EMF certainty.
     readout.speed = ewma(
         readout.speed,
-        (emf_fix or saliency_detected) * (readout.speed + angle_adjustment),
+        any_angle_fix * (readout.speed + angle_adjustment),
         calibration_parameters.speed_ki
     );
 
@@ -496,7 +496,15 @@ void ADC1_2_IRQHandler(void){
         (readout.angle > old_angle ? -1 : 0)
     );
 
+    readout.angle_fix_counter = add_u16_sat(
+        readout.angle_fix_counter, 
+        any_angle_fix ? calibration_parameters.angle_detection_increment : 
+        // Lose the angle fix much quicker if we have emf detection without emf_fix.
+        -(emf_detected ? calibration_parameters.angle_detection_increment : calibration_parameters.angle_non_detection_decrement)
+    );
+
     readout.state_flags = (
+        (saliency_detected << saliency_detected_bit_offset) |
         (current_detected << current_detected_bit_offset) |
         (emf_fix << emf_fix_bit_offset) |
         (emf_detected << emf_detected_bit_offset) |
@@ -584,6 +592,9 @@ void ADC1_2_IRQHandler(void){
     // Enable phases based on the motor_flags settings.
     set_motor_status(readout.motor_flags);
 
+    // Get the tick after we've written the motor control, we need to make sure this one is within the half cycle before the pwm registers update.
+    readout.cycle_output_tick = LL_TIM_GetDirection(TIM1) == LL_TIM_COUNTERDIRECTION_UP ? LL_TIM_GetCounter(TIM1) : (pwm_period - LL_TIM_GetCounter(TIM1));
+
     // End of cycle
     // ------------
     
@@ -592,9 +603,6 @@ void ADC1_2_IRQHandler(void){
         reset_readout_state = false;
     }
 
-    // Get the tick after we've written the motor control, we need to make sure this one is 
-    // within the half cycle before the pwm registers update.
-    readout.cycle_end_tick = LL_TIM_GetDirection(TIM1) == LL_TIM_COUNTERDIRECTION_UP ? LL_TIM_GetCounter(TIM1) : (pwm_period - LL_TIM_GetCounter(TIM1));
 
     // Write the latest readout to the history buffer for the main loop to read.
     readout_history_queue.write_if_available(readout);
@@ -602,4 +610,7 @@ void ADC1_2_IRQHandler(void){
     // Clear the ADC end of conversion flag so we're ready for the next conversion.
     LL_ADC_ClearFlag_JEOS(ADC1);
     LL_ADC_ClearFlag_JEOS(ADC2);
+
+    // Get the tick at the very end.
+    readout.cycle_end_tick = LL_TIM_GetDirection(TIM1) == LL_TIM_COUNTERDIRECTION_UP ? LL_TIM_GetCounter(TIM1) : (pwm_period - LL_TIM_GetCounter(TIM1));
 }

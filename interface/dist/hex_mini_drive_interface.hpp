@@ -15,7 +15,7 @@
 
 namespace hex_mini_drive {
 
-constexpr char const* VERSION_STRING = "0.317.0";
+constexpr char const* VERSION_STRING = "0.320.0";
 
 // Basic Type Serialization Functions
 // ----------------------------------
@@ -186,11 +186,14 @@ struct Readout {
   uint8_t motor_flags;
   // Remaining duration of the current drive command.
   uint16_t duration_remaining;
+  // Counter for angle fixes.
+  uint16_t angle_fix_counter;
   // PWM counter value at the start of the control update. Should occur immediately 
   // after the halfway point.
   int16_t cycle_start_tick;
-  // PWM counter value at the end of the control update. Should occur immediately 
-  // before the halfway point.
+  // PWM counter value right after we set the motor outputs, must be before the halfway point.
+  int16_t cycle_output_tick;
+  // PWM counter value at the end of the control update. We need to minimize this!
   int16_t cycle_end_tick;
   // Raw reference readout (ADC value); this is the reference voltage for the current 
   // readouts as seen by the amplifier. The phase readouts are relative to this voltage
@@ -265,14 +268,6 @@ struct Readout {
   int32_t p2fast_current_angle;
   // Variance of the residual, unexplained current.
   float residual_variance;
-  // Counter for emf fixes.
-  uint8_t emf_fix_counter;
-  // Counter for detected emfs.
-  uint8_t emf_detected_counter;
-  // Counter for saliency events.
-  uint8_t saliency_detected_counter;
-  // Counter for direction fixes.
-  uint8_t direction_fix_counter;
   // Expected static current on the D axis (its always on the D axis).
   float expected_static_d_current;
   // Expected static current on the Q axis (except when we've just jumped to a new static vector so we rotated some on the Q axis).
@@ -293,7 +288,11 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 1;
   write_uint16(buffer + offset, value.duration_remaining);;
   offset += 2;
+  write_uint16(buffer + offset, value.angle_fix_counter);;
+  offset += 2;
   write_int16(buffer + offset, value.cycle_start_tick);;
+  offset += 2;
+  write_int16(buffer + offset, value.cycle_output_tick);;
   offset += 2;
   write_int16(buffer + offset, value.cycle_end_tick);;
   offset += 2;
@@ -355,14 +354,6 @@ static inline void write_Readout(uint8_t * buffer, Readout const& value) {
   offset += 4;
   write_float32(buffer + offset, value.residual_variance);;
   offset += 4;
-  write_uint8(buffer + offset, value.emf_fix_counter);;
-  offset += 1;
-  write_uint8(buffer + offset, value.emf_detected_counter);;
-  offset += 1;
-  write_uint8(buffer + offset, value.saliency_detected_counter);;
-  offset += 1;
-  write_uint8(buffer + offset, value.direction_fix_counter);;
-  offset += 1;
   write_float32(buffer + offset, value.expected_static_d_current);;
   offset += 4;
   write_float32(buffer + offset, value.expected_static_q_current);;
@@ -385,7 +376,11 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   offset += 1;
   result.duration_remaining = read_uint16(buffer + offset);
   offset += 2;
+  result.angle_fix_counter = read_uint16(buffer + offset);
+  offset += 2;
   result.cycle_start_tick = read_int16(buffer + offset);
+  offset += 2;
+  result.cycle_output_tick = read_int16(buffer + offset);
   offset += 2;
   result.cycle_end_tick = read_int16(buffer + offset);
   offset += 2;
@@ -447,14 +442,6 @@ static inline Readout read_Readout(uint8_t const* buffer) {
   offset += 4;
   result.residual_variance = read_float32(buffer + offset);
   offset += 4;
-  result.emf_fix_counter = read_uint8(buffer + offset);
-  offset += 1;
-  result.emf_detected_counter = read_uint8(buffer + offset);
-  offset += 1;
-  result.saliency_detected_counter = read_uint8(buffer + offset);
-  offset += 1;
-  result.direction_fix_counter = read_uint8(buffer + offset);
-  offset += 1;
   result.expected_static_d_current = read_float32(buffer + offset);
   offset += 4;
   result.expected_static_q_current = read_float32(buffer + offset);
@@ -575,8 +562,6 @@ struct Calibration {
   float expected_ki;
   // Base resistance inverse.
   float base_resistance_inverse;
-  // Resistance and phase inductance characteristic angle at the probing frequency.
-  int32_t probing_frequency_impedance_angle;
 };
 
 static inline void write_Calibration(uint8_t * buffer, Calibration const& value) {
@@ -628,8 +613,6 @@ static inline void write_Calibration(uint8_t * buffer, Calibration const& value)
   write_float32(buffer + offset, value.expected_ki);;
   offset += 4;
   write_float32(buffer + offset, value.base_resistance_inverse);;
-  offset += 4;
-  write_int32(buffer + offset, value.probing_frequency_impedance_angle);;
   offset += 4;
 }
 static inline Calibration read_Calibration(uint8_t const* buffer) {
@@ -684,8 +667,6 @@ static inline Calibration read_Calibration(uint8_t const* buffer) {
   result.expected_ki = read_float32(buffer + offset);
   offset += 4;
   result.base_resistance_inverse = read_float32(buffer + offset);
-  offset += 4;
-  result.probing_frequency_impedance_angle = read_int32(buffer + offset);
   offset += 4;
   return result;
 }
@@ -1107,8 +1088,6 @@ struct CalibrationParameters {
   float emf_detected_threshold;
   // Threshold for the EMF angle when we suspect we might have fixed onto the EMF signal.
   float emf_angle_fix_threshold;
-  // Threshold for number of wrong direction counts.
-  int32_t angle_wrong_direction_threshold;
   // Integral gain for speed.
   float speed_ki;
   // Motor constant integral gain.
@@ -1117,10 +1096,12 @@ struct CalibrationParameters {
   float stats_ki;
   // Maximum duration of a calibration instance. Calibration usually finishes early when parameters stabilize.
   uint16_t instance_duration;
-  // Remember intermediate calibration results.
-  uint8_t remember_intermediate;
-  // Advance calibration when parameters are stable.
-  uint8_t advance_when_stable;
+  // Increment for detection.
+  uint16_t angle_detection_increment;
+  // Decrement for non-detection.
+  uint16_t angle_non_detection_decrement;
+  // Threshold for number of wrong direction counts.
+  uint16_t angle_wrong_direction_threshold;
   // Base PWM for calibration.
   float target_pwm_base;
   // Increment for PWM during calibration.
@@ -1180,8 +1161,6 @@ static inline void write_CalibrationParameters(uint8_t * buffer, CalibrationPara
   offset += 4;
   write_float32(buffer + offset, value.emf_angle_fix_threshold);;
   offset += 4;
-  write_int32(buffer + offset, value.angle_wrong_direction_threshold);;
-  offset += 4;
   write_float32(buffer + offset, value.speed_ki);;
   offset += 4;
   write_float32(buffer + offset, value.motor_constant_ki);;
@@ -1190,10 +1169,12 @@ static inline void write_CalibrationParameters(uint8_t * buffer, CalibrationPara
   offset += 4;
   write_uint16(buffer + offset, value.instance_duration);;
   offset += 2;
-  write_uint8(buffer + offset, value.remember_intermediate);;
-  offset += 1;
-  write_uint8(buffer + offset, value.advance_when_stable);;
-  offset += 1;
+  write_uint16(buffer + offset, value.angle_detection_increment);;
+  offset += 2;
+  write_uint16(buffer + offset, value.angle_non_detection_decrement);;
+  offset += 2;
+  write_uint16(buffer + offset, value.angle_wrong_direction_threshold);;
+  offset += 2;
   write_float32(buffer + offset, value.target_pwm_base);;
   offset += 4;
   write_float32(buffer + offset, value.target_pwm_increment);;
@@ -1252,8 +1233,6 @@ static inline CalibrationParameters read_CalibrationParameters(uint8_t const* bu
   offset += 4;
   result.emf_angle_fix_threshold = read_float32(buffer + offset);
   offset += 4;
-  result.angle_wrong_direction_threshold = read_int32(buffer + offset);
-  offset += 4;
   result.speed_ki = read_float32(buffer + offset);
   offset += 4;
   result.motor_constant_ki = read_float32(buffer + offset);
@@ -1262,10 +1241,12 @@ static inline CalibrationParameters read_CalibrationParameters(uint8_t const* bu
   offset += 4;
   result.instance_duration = read_uint16(buffer + offset);
   offset += 2;
-  result.remember_intermediate = read_uint8(buffer + offset);
-  offset += 1;
-  result.advance_when_stable = read_uint8(buffer + offset);
-  offset += 1;
+  result.angle_detection_increment = read_uint16(buffer + offset);
+  offset += 2;
+  result.angle_non_detection_decrement = read_uint16(buffer + offset);
+  offset += 2;
+  result.angle_wrong_direction_threshold = read_uint16(buffer + offset);
+  offset += 2;
   result.target_pwm_base = read_float32(buffer + offset);
   offset += 4;
   result.target_pwm_increment = read_float32(buffer + offset);
@@ -1493,9 +1474,9 @@ constexpr size_t message_size(MessageCode code) {
     case MessageCode::SET_DRIVE_STATE: return 38;
     case MessageCode::SET_STATE_DRIVE_6_SECTOR: return 38;
     case MessageCode::SET_STATE_SEEK_ANGLE: return 22;
-    case MessageCode::CALIBRATION: return 102;
+    case MessageCode::CALIBRATION: return 98;
     case MessageCode::GET_CALIBRATION: return 2;
-    case MessageCode::SET_CALIBRATION: return 102;
+    case MessageCode::SET_CALIBRATION: return 98;
     case MessageCode::RESET_CALIBRATION: return 2;
     case MessageCode::CALIBRATION_INSTANCE: return 86;
     case MessageCode::CALIBRATION_PARAMETERS: return 126;
@@ -1589,9 +1570,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::CALIBRATION: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::CALIBRATION));
-      if (max_size < 2 + 100) return 0;
+      if (max_size < 2 + 96) return 0;
       write_Calibration(buffer + 2, std::get<Calibration>(message.message_data));
-      return 102;
+      return 98;
     }
     case MessageCode::GET_CALIBRATION: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::GET_CALIBRATION));
@@ -1599,9 +1580,9 @@ static inline size_t write_message(uint8_t * buffer, const size_t max_size, Mess
     }
     case MessageCode::SET_CALIBRATION: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::SET_CALIBRATION));
-      if (max_size < 2 + 100) return 0;
+      if (max_size < 2 + 96) return 0;
       write_Calibration(buffer + 2, std::get<Calibration>(message.message_data));
-      return 102;
+      return 98;
     }
     case MessageCode::RESET_CALIBRATION: {
       write_uint16(buffer, static_cast<uint16_t>(MessageCode::RESET_CALIBRATION));
@@ -1753,7 +1734,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::CALIBRATION: {
-      if (size != 2 + 100) return false;
+      if (size != 2 + 96) return false;
       message.message_data = read_Calibration(buffer + 2);
       return true;
     }
@@ -1763,7 +1744,7 @@ static inline bool read_message(Message & message, uint8_t const* buffer, size_t
       return true;
     }
     case MessageCode::SET_CALIBRATION: {
-      if (size != 2 + 100) return false;
+      if (size != 2 + 96) return false;
       message.message_data = read_Calibration(buffer + 2);
       return true;
     }

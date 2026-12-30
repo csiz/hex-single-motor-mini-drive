@@ -897,10 +897,12 @@ const plot_cycle_loop_stats = plot_lines({
   y_label: "PWM counter value",
   y_domain: [0, pwm_period],
   channels: [
-    {y: "cycle_start_tick", label: "Tick at start", color: colors.u},
-    {y: "cycle_end_tick", label: "Tick at end", color: colors.v},
-    {y: (d) => (pwm_period + d.cycle_end_tick - d.cycle_start_tick) % pwm_period , label: "Cycle duration", color: colors.w},
-    {y: (d) => d.cycle_start_tick - PWM_BASE, label: "Ticks at start since mid cycle", color: d3.color(colors.u).brighter(1)},
+    {y: "cycle_start_tick", label: "Tick at start", color: colors_categories[0]},
+    {y: "cycle_output_tick", label: "Tick at output", color: colors_categories[1]},
+    {y: "cycle_end_tick", label: "Tick at end", color: colors_categories[2]},
+    {y: (d) => (pwm_period + d.cycle_output_tick - d.cycle_start_tick) % pwm_period , label: "Output duration", color: d3.color(colors_categories[1]).darker(1)},
+    {y: (d) => (pwm_period + d.cycle_end_tick - d.cycle_start_tick) % pwm_period , label: "Cycle duration", color: d3.color(colors_categories[2]).darker(1)},
+    {y: (d) => d.cycle_start_tick - PWM_BASE, label: "Ticks at start since mid cycle", color: d3.color(colors_categories[0]).brighter(1)},
   ],
   curve,
 });
@@ -1102,10 +1104,10 @@ const plot_readout_flags = plot_lines({
   y_label: "Flag setting",
   channels: [
     {y: "current_detected", label: "Current detected", color: colors_categories[6]},
+    {y: "saliency_detected", label: "Saliency detected", color: colors_categories[8]},
     {y: "emf_detected", label: "EMF detected", color: colors_categories[3]},
     {y: "emf_angle_fix", label: "EMF Angle Fix", color: colors_categories[7]},
     {y: "emf_fix", label: "EMF fix", color: colors_categories[4]},
-    {y: "emf_speed_convergence", label: "EMF Speed Convergence", color: colors_categories[5]},
     {y: "hall_u", label: "Hall U", color: colors.u},
     {y: "hall_v", label: "Hall V", color: colors.v},
     {y: "hall_w", label: "Hall W", color: colors.w},
@@ -1123,6 +1125,7 @@ const plot_motor_values = plot_lines({
   channels: [
     {y: "readout_number_diff", label: "Readout Number Diff", color: colors_categories[0]},
     {y: "rotations", label: "Rotations", color: colors_categories[1]},
+    {y: "angle_fix_counter", label: "Angle Fix Counter", color: colors_categories[2]},
   ],
   curve,
 });
@@ -1613,10 +1616,6 @@ const calibration_parameters_input = Object.fromEntries(
       label: "EMF Angle Fix Threshold",
       description: "Threshold for the EMF angle when we suspect we might have fixed onto the EMF signal."
     }],
-    ["angle_wrong_direction_threshold", {
-      label: "Angle Wrong Direction Threshold",
-      description: "Threshold for detecting wrong angle direction."
-    }],
     ["speed_ki", {
       label: "Speed KI",
       description: "Integral gain for speed estimation."
@@ -1633,13 +1632,17 @@ const calibration_parameters_input = Object.fromEntries(
       label: "Instance Duration",
       description: "Maximum duration of a calibration instance. Calibration usually finishes early when parameters stabilize."
     }],
-    ["remember_intermediate", {
-      label: "Remember Intermediate",
-      description: "Remember intermediate calibration results."
+    ["angle_detection_increment", {
+      label: "Angle Detection Increment",
+      description: "Increment for detection."
     }],
-    ["advance_when_stable", {
-      label: "Advance When Stable",
-      description: "Advance calibration when parameters are stable."
+    ["angle_non_detection_decrement", {
+      label: "Angle Non Detection Decrement",
+      description: "Decrement for non-detection."
+    }],
+    ["angle_wrong_direction_threshold", {
+      label: "Angle Wrong Direction Threshold",
+      description: "Threshold for detecting wrong angle direction."
     }],
     ["target_pwm_base", {
       label: "Target PWM Base",
